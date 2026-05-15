@@ -655,36 +655,13 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (index) {
-          if (index == 2) {
-            _startAddFlow();
-            return;
-          }
-          setState(() {
-            _tabIndex = index;
-          });
-        },
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Home'),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_rounded),
-            label: 'Calendar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.add_circle_rounded),
-            label: 'Add',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.notifications_rounded),
-            label: 'Alerts',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.family_restroom_rounded),
-            label: 'Family',
-          ),
-        ],
+      bottomNavigationBar: _CenterFabBar(
+        tabIndex: _tabIndex,
+        onHome: () => setState(() => _tabIndex = 0),
+        onCalendar: () => setState(() => _tabIndex = 1),
+        onAdd: _startAddFlow,
+        onAlerts: () => setState(() => _tabIndex = 3),
+        onFamily: () => setState(() => _tabIndex = 4),
       ),
     );
   }
@@ -762,7 +739,7 @@ class _HomeTab extends StatelessWidget {
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w800,
-              color: AppColors.text,
+              color: AppColors.primaryDark,
               letterSpacing: -0.3,
               height: 1.1,
             ),
@@ -2201,6 +2178,100 @@ String _shortDate(DateTime date) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+class _CenterFabBar extends StatelessWidget {
+  const _CenterFabBar({
+    required this.tabIndex,
+    required this.onHome,
+    required this.onCalendar,
+    required this.onAdd,
+    required this.onAlerts,
+    required this.onFamily,
+  });
+
+  final int tabIndex;
+  final VoidCallback onHome;
+  final VoidCallback onCalendar;
+  final VoidCallback onAdd;
+  final VoidCallback onAlerts;
+  final VoidCallback onFamily;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 72,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          _BottomNavItem(icon: Icons.home_rounded, label: 'Home', selected: tabIndex == 0, onTap: onHome),
+          _BottomNavItem(icon: Icons.calendar_month_rounded, label: 'Calendar', selected: tabIndex == 1, onTap: onCalendar),
+          // Center FAB
+          GestureDetector(
+            onTap: onAdd,
+            child: Container(
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                shape: BoxShape.circle,
+                boxShadow: AppShadow.fab,
+              ),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+            ),
+          ),
+          _BottomNavItem(icon: Icons.notifications_rounded, label: 'Alerts', selected: tabIndex == 3, onTap: onAlerts),
+          _BottomNavItem(icon: Icons.family_restroom_rounded, label: 'Family', selected: tabIndex == 4, onTap: onFamily),
+        ],
+      ),
+    );
+  }
+}
+
+class _BottomNavItem extends StatelessWidget {
+  const _BottomNavItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? AppColors.primary : AppColors.textMuted;
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: 24),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 class _LogoHeader extends StatelessWidget {
   const _LogoHeader({this.compact = false});
