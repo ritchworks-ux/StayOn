@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 
 import 'db/app_database.dart';
+import 'screens/home_screen.dart';
+import 'services/notification_service.dart';
 import 'services/seed_data_service.dart';
 import 'services/shared_preferences_migration_service.dart';
-import 'services/notification_service.dart';
-import 'screens/home_screen.dart';
 import 'theme/stayon_theme.dart';
 
 Future<void> main() async {
@@ -16,11 +16,7 @@ Future<void> main() async {
 
 Future<void> _initializeAppFoundation() async {
   await NotificationService.initialize();
-
-  if (kIsWeb) {
-    return;
-  }
-
+  if (kIsWeb) return;
   try {
     await AppDatabase.instance.initialize();
     final seedDataService = SeedDataService();

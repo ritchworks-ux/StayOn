@@ -1,15 +1,22 @@
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 
 import '../models/attachment.dart';
-import '../models/category_template.dart';
 import '../models/stayon_item.dart';
 import '../repositories/attachment_repository.dart';
 import '../repositories/item_repository.dart';
-import '../theme/stayon_theme.dart';
+import '../services/attachment_service.dart';
+import '../services/notification_service.dart';
+import '../theme/tokens.dart';
 import '../utils/item_status.dart';
-import '../utils/reminder_utils.dart';
+import '../widgets/app_icon.dart';
+import '../widgets/attachment_row.dart';
 import 'edit_item_screen.dart';
 
+// Result returned to the caller when the user leaves this screen.
 class ItemDetailResult {
   const ItemDetailResult._({this.item, this.deletedItemId});
 
@@ -18,14 +25,16 @@ class ItemDetailResult {
 
   bool get isDeleted => deletedItemId != null;
 
-  static ItemDetailResult updated(StayOnItem item) {
-    return ItemDetailResult._(item: item);
-  }
+  static ItemDetailResult updated(StayOnItem item) =>
+      ItemDetailResult._(item: item);
 
-  static ItemDetailResult deleted(String itemId) {
-    return ItemDetailResult._(deletedItemId: itemId);
-  }
+  static ItemDetailResult deleted(String itemId) =>
+      ItemDetailResult._(deletedItemId: itemId);
 }
+
+enum _MenuAction { edit, renew, markDone, delete }
+
+// ── Public widget ─────────────────────────────────────────────────────────────
 
 class ItemDetailScreen extends StatefulWidget {
   const ItemDetailScreen({super.key, required this.item});
@@ -37,8 +46,10 @@ class ItemDetailScreen extends StatefulWidget {
 }
 
 class _ItemDetailScreenState extends State<ItemDetailScreen> {
-  final _itemRepository = ItemRepository();
-  final _attachmentRepository = AttachmentRepository();
+  final _itemRepo = ItemRepository();
+  final _attachmentRepo = AttachmentRepository();
+  static const _uuid = Uuid();
+
   late StayOnItem _item;
   List<Attachment> _attachments = [];
 
@@ -46,507 +57,837 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   void initState() {
     super.initState();
     _item = widget.item;
-    _loadItem();
+    _refresh();
   }
 
-  Future<void> _loadItem() async {
-    final item = await _itemRepository.getItemById(widget.item.id);
-    final attachments = await _attachmentRepository.getAttachmentsForItem(
-      widget.item.id,
-    );
-    if (!mounted) {
-      return;
-    }
+  Future<void> _refresh() async {
+    final fresh = await _itemRepo.getItemById(_item.id);
+    final attachments = await _attachmentRepo.getAttachmentsForItem(_item.id);
+    if (!mounted) return;
     setState(() {
-      _item = item ?? widget.item;
+      if (fresh != null) _item = fresh;
       _attachments = attachments;
     });
   }
 
-  Future<void> _openEditScreen() async {
-    final updatedItem = await Navigator.of(context).push<StayOnItem>(
-      MaterialPageRoute(builder: (context) => EditItemScreen(item: _item)),
-    );
+  // ── Status display helpers ────────────────────────────────────────────────
 
-    if (updatedItem == null) {
-      return;
-    }
-
-    if (!mounted) {
-      return;
-    }
-
-    setState(() {
-      _item = updatedItem;
-    });
-    Navigator.of(context).pop(ItemDetailResult.updated(updatedItem));
+  bool _isRenewalCategory(String category) {
+    final l = category.toLowerCase();
+    return l.contains('subscription') ||
+        l.contains('insurance') ||
+        l.contains('bill') ||
+        l.contains('membership');
   }
 
-  void _viewAttachment() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Attachment preview is not available here yet, but your file details are saved.',
-        ),
-      ),
+  // Returns (prefix label, date color)
+  ({String prefix, Color dateColor}) _statusDisplay() {
+    final item = _item;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final itemDay =
+        DateTime(item.date.year, item.date.month, item.date.day);
+    final days = itemDay.difference(today).inDays;
+    final renewal = _isRenewalCategory(item.category);
+
+    if (item.isDone) {
+      return (prefix: 'Marked done on', dateColor: AppColors.textMuted);
+    }
+    if (days < 0) {
+      return (prefix: 'Expired on', dateColor: AppColors.accent);
+    }
+    if (days <= 7) {
+      final verb = renewal ? 'Renews' : 'Expires';
+      final daysLabel = days == 1 ? '1 day' : '$days days';
+      return (
+        prefix: '$verb in $daysLabel',
+        dateColor: AppColors.accent,
+      );
+    }
+    final verb = renewal ? 'Renews on' : 'Expires on';
+    return (
+      prefix: verb,
+      dateColor: AppCategoryColors.iconColor(item.category),
     );
   }
 
-  Future<void> _removeAttachment() async {
-    final updatedItem = StayOnItem(
-      id: _item.id,
+  // The date shown for "done" items is the completion date; otherwise expiry.
+  DateTime _displayDate() =>
+      (_item.isDone && _item.completedAt != null)
+          ? _item.completedAt!
+          : _item.date;
+
+  String _formatReminders() {
+    final offsets = _item.reminderOffsets;
+    if (offsets.isEmpty) return 'None';
+    return offsets.map((o) {
+      if (o == 0) return 'On the day';
+      if (o == 1) return '1 day before';
+      return '$o days before';
+    }).join(' · ');
+  }
+
+  String _assignedDisplay() {
+    final name =
+        (_item.assignedToName ?? _item.assignedTo ?? '').trim();
+    if (name.isEmpty || name.toLowerCase() == 'me') return 'You';
+    return name;
+  }
+
+  String _notesDisplay() =>
+      (_item.notes ?? '').trim().isEmpty ? '—' : _item.notes!.trim();
+
+  // ── Actions ───────────────────────────────────────────────────────────────
+
+  Future<void> _handleMenuAction(_MenuAction action) async {
+    switch (action) {
+      case _MenuAction.edit:
+        await _openEdit();
+      case _MenuAction.renew:
+        await _renew();
+      case _MenuAction.markDone:
+        await _confirmMarkDone();
+      case _MenuAction.delete:
+        await _confirmDelete();
+    }
+  }
+
+  Future<void> _openEdit() async {
+    final updated = await Navigator.of(context).push<StayOnItem>(
+      MaterialPageRoute(builder: (_) => EditItemScreen(item: _item)),
+    );
+    if (updated == null || !mounted) return;
+    setState(() => _item = updated);
+    await NotificationService.rescheduleItemReminder(updated);
+    if (!mounted) return;
+    Navigator.of(context).pop(ItemDetailResult.updated(updated));
+  }
+
+  Future<void> _renew() async {
+    final now = DateTime.now();
+    final prefill = DateTime(
+      _item.date.year + 1,
+      _item.date.month,
+      _item.date.day,
+    );
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: prefill.isAfter(now) ? prefill : now.add(const Duration(days: 365)),
+      firstDate: now,
+      lastDate: DateTime(now.year + 20),
+    );
+    if (picked == null || !mounted) return;
+
+    // Cancel old notifications.
+    await NotificationService.cancelItemReminder(_item.id);
+
+    // Clone into new item — fresh UUID, new date, no completedAt/renewedAt.
+    final newItem = StayOnItem(
+      id: _uuid.v4(),
       name: _item.name,
+      categoryId: _item.categoryId,
+      assignedPersonId: _item.assignedPersonId,
+      type: _item.type,
+      date: picked,
+      reminderOffsets: _item.reminderOffsets,
+      notes: _item.notes,
+      status: 'active',
+      isRecurring: _item.isRecurring,
+      recurringInterval: _item.recurringInterval,
+      createdAt: now,
+      updatedAt: now,
       category: _item.category,
-      expiryDate: _item.expiryDate,
-      reminder: _item.reminder,
-      reminders: _item.reminderList,
-      createdAt: _item.createdAt,
-      updatedAt: DateTime.now(),
-      dateLabel: _item.dateLabel,
       assignedTo: _item.assignedTo,
       assignedToId: _item.assignedToId,
       assignedToName: _item.assignedToName,
-      notes: _item.notes,
-      purchaseDate: _item.purchaseDate,
-      warrantyEndDate: _item.warrantyEndDate,
-      isDone: _item.isDone,
-      completedAt: _item.completedAt,
-      renewedAt: _item.renewedAt,
     );
+    await _itemRepo.createItem(newItem);
+    await NotificationService.scheduleItemReminder(newItem);
 
-    await _itemRepository.updateItem(updatedItem);
-    for (final attachment in _attachments) {
-      await _attachmentRepository.deleteAttachment(attachment.id);
-    }
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(context).pop(ItemDetailResult.updated(updatedItem));
+    // Mark old item done.
+    await _itemRepo.markDone(_item.id);
+
+    if (!mounted) return;
+    _showToast('${_item.name} renewed for ${formatStayOnDate(picked)}.');
+    Navigator.of(context).pop(ItemDetailResult.updated(newItem));
   }
 
-  Future<void> _markAsDone() async {
-    await _itemRepository.markDone(_item.id);
-    final updatedItem = await _itemRepository.getItemById(_item.id) ?? _item;
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(context).pop(ItemDetailResult.updated(updatedItem));
-  }
-
-  Future<void> _markAsRenewed() async {
-    final now = DateTime.now();
-    final pickedDate = await showDatePicker(
+  Future<void> _confirmMarkDone() async {
+    final ok = await showDialog<bool>(
       context: context,
-      initialDate: _item.expiryDate.isAfter(now)
-          ? _item.expiryDate
-          : now.add(const Duration(days: 365)),
-      firstDate: DateTime(now.year - 1),
-      lastDate: DateTime(now.year + 10),
+      builder: (_) => AlertDialog(
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.lgBorder,
+        ),
+        title: const Text('Mark as done?'),
+        content: Text(
+          'This will mark "${_item.name}" as complete and cancel any pending reminders.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Mark done'),
+          ),
+        ],
+      ),
     );
+    if (ok != true || !mounted) return;
 
-    if (pickedDate == null || !mounted) {
-      return;
-    }
-
-    await _itemRepository.markRenewed(_item.id, pickedDate);
-    final updatedItem = await _itemRepository.getItemById(_item.id) ?? _item;
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(context).pop(ItemDetailResult.updated(updatedItem));
-  }
-
-  Future<void> _archiveItem() async {
-    await _itemRepository.archiveItem(_item.id);
-    final updatedItem = await _itemRepository.getItemById(_item.id) ?? _item;
-    if (!mounted) {
-      return;
-    }
-    Navigator.of(context).pop(ItemDetailResult.updated(updatedItem));
+    await _itemRepo.markDone(_item.id);
+    await NotificationService.cancelItemReminder(_item.id);
+    final updated = await _itemRepo.getItemById(_item.id);
+    if (!mounted) return;
+    _showToast('Marked done.');
+    Navigator.of(context)
+        .pop(ItemDetailResult.updated(updated ?? _item));
   }
 
   Future<void> _confirmDelete() async {
-    final shouldDelete = await showDialog<bool>(
+    final ok = await showDialog<bool>(
       context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Delete item?'),
-          content: const Text(
-            'This removes the item from this device. You can add it again later if needed.',
+      builder: (_) => AlertDialog(
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.lgBorder,
+        ),
+        title: const Text('Delete item?'),
+        content: Text(
+          'This permanently removes "${_item.name}" and all its attachments from this device.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Delete'),
-            ),
-          ],
-        );
-      },
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: AppColors.accent),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
     );
+    if (ok != true || !mounted) return;
 
-    if (shouldDelete != true || !mounted) {
-      return;
+    // Delete files from disk.
+    for (final a in _attachments) {
+      try {
+        final f = File(a.fileUri);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
     }
 
-    await _itemRepository.deleteItem(_item.id);
-    await _attachmentRepository.deleteAttachmentsForItem(_item.id);
-    if (!mounted) {
-      return;
-    }
+    await _attachmentRepo.deleteAttachmentsForItem(_item.id);
+    await _itemRepo.deleteItem(_item.id);
+    await NotificationService.cancelItemReminder(_item.id);
+
+    if (!mounted) return;
+    _showToast('Deleted.');
     Navigator.of(context).pop(ItemDetailResult.deleted(_item.id));
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final template = CategoryTemplates.forName(_item.category);
-    final dateLabel = _item.dateLabel ?? template.dateFieldLabel;
-    final status = statusForItem(_item);
-    final statusColor = _statusColor(status);
+  // ── Attachment actions ────────────────────────────────────────────────────
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Item Details')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+  Future<void> _showAddAttachmentSheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppRadius.lg),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: template.colorValue.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Icon(
-                            template.iconData,
-                            color: template.colorValue,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _item.name,
-                                style: Theme.of(context).textTheme.headlineSmall
-                                    ?.copyWith(fontSize: 24),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                template.name,
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(
-                                      color: StayOnTheme.textMain.withValues(
-                                        alpha: 0.68,
-                                      ),
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 18),
-                    _StatusPill(label: status.label, color: statusColor),
-                  ],
-                ),
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: AppRadius.pillBorder,
               ),
             ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    _DetailRow(
-                      label: dateLabel,
-                      value: formatStayOnDate(_item.expiryDate),
-                    ),
-                    _DetailRow(
-                      label: 'Reminders',
-                      value: reminderSummaryForItem(_item),
-                    ),
-                    _DetailRow(
-                      label: 'Assigned To',
-                      value:
-                          (_item.assignedToName ?? _item.assignedTo)
-                                  ?.trim()
-                                  .isNotEmpty ==
-                              true
-                          ? (_item.assignedToName ?? _item.assignedTo)!.trim()
-                          : 'Unassigned',
-                    ),
-                    if (_item.purchaseDate != null)
-                      _DetailRow(
-                        label: 'Purchase Date',
-                        value: formatStayOnDate(_item.purchaseDate!),
-                      ),
-                    if (_item.warrantyEndDate != null)
-                      _DetailRow(
-                        label: 'Warranty End Date',
-                        value: formatStayOnDate(_item.warrantyEndDate!),
-                      ),
-                    if ((_item.notes ?? '').trim().isNotEmpty)
-                      _DetailRow(label: 'Notes', value: _item.notes!),
-                  ],
-                ),
-              ),
+            const SizedBox(height: AppSpacing.lg),
+            _SheetTile(
+              icon: AppIconName.camera,
+              label: 'Take a photo',
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _addAttachment(() => AttachmentService.takePhoto());
+              },
             ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'Attachment',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 12),
-                    if (_item.attachmentName == null && _attachments.isEmpty)
-                      Text(
-                        'No receipt, warranty card, document, or image attached yet.',
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: StayOnTheme.textMain.withValues(alpha: 0.68),
-                          height: 1.35,
-                        ),
-                      )
-                    else
-                      _AttachmentDetails(
-                        name: _attachments.isNotEmpty
-                            ? _attachments.first.fileName
-                            : _item.attachmentName!,
-                        type: _attachments.isNotEmpty
-                            ? _attachments.first.fileType
-                            : _item.attachmentType ?? 'File',
-                      ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        ElevatedButton.icon(
-                          onPressed: _openEditScreen,
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('Add Attachment'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed:
-                              _item.attachmentName == null &&
-                                  _attachments.isEmpty
-                              ? null
-                              : _viewAttachment,
-                          icon: const Icon(Icons.visibility_rounded),
-                          label: const Text('View Attachment'),
-                        ),
-                        OutlinedButton.icon(
-                          onPressed:
-                              _item.attachmentName == null &&
-                                  _attachments.isEmpty
-                              ? null
-                              : _removeAttachment,
-                          icon: const Icon(Icons.close_rounded),
-                          label: const Text('Remove Attachment'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+            _SheetTile(
+              icon: AppIconName.cloud,
+              label: 'Choose from library',
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _addAttachment(() => AttachmentService.pickImage());
+              },
             ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: _openEditScreen,
-              icon: const Icon(Icons.edit_rounded),
-              label: const Text('Edit Item'),
+            _SheetTile(
+              icon: AppIconName.clip,
+              label: 'Upload a file',
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _addAttachment(() => AttachmentService.pickFile());
+              },
             ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _markAsRenewed,
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Mark as Renewed'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: StayOnTheme.primaryGreen,
-                side: const BorderSide(color: StayOnTheme.primaryGreen),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _item.isDone ? null : _markAsDone,
-              icon: const Icon(Icons.done_rounded),
-              label: const Text('Mark as Done'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: StayOnTheme.primaryGreen,
-                side: const BorderSide(color: StayOnTheme.primaryGreen),
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _archiveItem,
-              icon: const Icon(Icons.archive_rounded),
-              label: const Text('Archive Item'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: StayOnTheme.textMain,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextButton.icon(
-              onPressed: _confirmDelete,
-              icon: const Icon(Icons.delete_rounded),
-              label: const Text('Delete Item'),
-              style: TextButton.styleFrom(
-                foregroundColor: StayOnTheme.errorRed,
-              ),
-            ),
+            const SizedBox(height: AppSpacing.lg),
           ],
         ),
       ),
     );
   }
 
-  Color _statusColor(StayOnItemStatus status) {
-    switch (status) {
-      case StayOnItemStatus.done:
-        return Colors.grey.shade600;
-      case StayOnItemStatus.overdue:
-        return StayOnTheme.errorRed;
-      case StayOnItemStatus.today:
-        return StayOnTheme.accentYellow;
-      case StayOnItemStatus.dueSoon:
-        return StayOnTheme.accentYellow;
-      case StayOnItemStatus.upcoming:
-        return StayOnTheme.secondaryBlue;
-      case StayOnItemStatus.archived:
-        return Colors.grey.shade500;
-      case StayOnItemStatus.active:
-        return StayOnTheme.primaryGreen;
-    }
+  Future<void> _addAttachment(
+    Future<AttachmentPickResult?> Function() picker,
+  ) async {
+    final result = await picker();
+    if (result == null || !mounted) return;
+
+    int? fileSize;
+    try {
+      fileSize = await File(result.path).length();
+    } catch (_) {}
+
+    final ext = result.name.contains('.')
+        ? result.name.split('.').last
+        : '';
+
+    final attachment = Attachment(
+      id: _uuid.v4(),
+      itemId: _item.id,
+      fileName: result.name,
+      fileUri: result.path,
+      fileType: ext,
+      fileSize: fileSize,
+      createdAt: DateTime.now(),
+    );
+
+    await _attachmentRepo.createAttachment(attachment);
+    if (!mounted) return;
+    setState(() => _attachments.add(attachment));
   }
-}
 
-class _DetailRow extends StatelessWidget {
-  const _DetailRow({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 122,
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: StayOnTheme.textMain.withValues(alpha: 0.62),
-                fontWeight: FontWeight.w700,
+  Future<void> _showAttachmentKebab(Attachment attachment) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppRadius.lg),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.border,
+                borderRadius: AppRadius.pillBorder,
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(value, style: Theme.of(context).textTheme.bodyLarge),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.lg),
+            _SheetTile(
+              icon: AppIconName.doc,
+              label: 'Preview',
+              onTap: () {
+                Navigator.pop(ctx);
+                _showToast('Preview coming soon.');
+              },
+            ),
+            _SheetTile(
+              icon: AppIconName.refresh,
+              label: 'Replace',
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _replaceAttachment(attachment);
+              },
+            ),
+            _SheetTile(
+              icon: AppIconName.check,
+              label: 'Delete',
+              color: AppColors.accent,
+              onTap: () async {
+                Navigator.pop(ctx);
+                await _deleteAttachment(attachment);
+              },
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+        ),
       ),
     );
   }
-}
 
-class _AttachmentDetails extends StatelessWidget {
-  const _AttachmentDetails({required this.name, required this.type});
+  Future<void> _replaceAttachment(Attachment old) async {
+    final result = await AttachmentService.pickImage() ??
+        await AttachmentService.pickFile();
+    if (result == null || !mounted) return;
 
-  final String name;
-  final String type;
+    // Delete old file.
+    try {
+      final f = File(old.fileUri);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+    await _attachmentRepo.deleteAttachment(old.id);
+
+    int? fileSize;
+    try {
+      fileSize = await File(result.path).length();
+    } catch (_) {}
+
+    final ext = result.name.contains('.') ? result.name.split('.').last : '';
+    final attachment = Attachment(
+      id: _uuid.v4(),
+      itemId: _item.id,
+      fileName: result.name,
+      fileUri: result.path,
+      fileType: ext,
+      fileSize: fileSize,
+      createdAt: DateTime.now(),
+    );
+    await _attachmentRepo.createAttachment(attachment);
+    if (!mounted) return;
+    setState(() {
+      _attachments.remove(old);
+      _attachments.add(attachment);
+    });
+  }
+
+  Future<void> _deleteAttachment(Attachment attachment) async {
+    try {
+      final f = File(attachment.fileUri);
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+    await _attachmentRepo.deleteAttachment(attachment.id);
+    if (!mounted) return;
+    setState(() => _attachments.remove(attachment));
+  }
+
+  // ── Utilities ─────────────────────────────────────────────────────────────
+
+  void _showToast(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.mdBorder,
+        ),
+        backgroundColor: AppColors.text,
+      ),
+    );
+  }
+
+  // ── Build ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: StayOnTheme.accentYellow.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(18),
-      ),
-      child: Row(
+    final display = _statusDisplay();
+    final iconName = _categoryIconName(_item.category);
+    final iconColor = AppCategoryColors.iconColor(_item.category);
+    final iconBg = AppCategoryColors.iconBg(_item.category);
+    final dateStr = formatStayOnDate(_displayDate());
+
+    return Scaffold(
+      backgroundColor: AppColors.bg,
+      appBar: _buildAppBar(),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.xl,
+          0,
+          AppSpacing.xl,
+          AppSpacing.xxl,
+        ),
         children: [
-          const Icon(
-            Icons.description_rounded,
-            color: StayOnTheme.primaryGreen,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // ── Hero card ──────────────────────────────────────────────────
+          Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg + 2, // 18
+              vertical: AppSpacing.lg,       // 16
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: AppRadius.lgBorder,
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleMedium,
+                // Icon tile — 50pt, radius 14, Hero-tagged
+                Hero(
+                  tag: 'item-icon-${_item.id}',
+                  child: Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: iconBg,
+                      borderRadius: const BorderRadius.all(Radius.circular(14)),
+                    ),
+                    alignment: Alignment.center,
+                    child: AppIcon(iconName, color: iconColor, size: 24),
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Text(type, style: Theme.of(context).textTheme.bodyMedium),
+                const SizedBox(width: 14),
+                // Body
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _item.name,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.text,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        display.prefix,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        dateStr,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: display.dateColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
+          const SizedBox(height: 14),
+
+          // ── Metadata rows ──────────────────────────────────────────────
+          _MetaRow(label: 'Category', value: _item.category),
+          _MetaRow(label: 'Assigned to', value: _assignedDisplay()),
+          _MetaRow(label: 'Reminder', value: _formatReminders()),
+          _MetaRow(
+            label: 'Notes',
+            value: _notesDisplay(),
+            valueMuted: (_item.notes ?? '').trim().isEmpty,
+            isLast: true,
+          ),
+
+          // ── Attachments ────────────────────────────────────────────────
+          const SizedBox(height: AppSpacing.xl),
+          Row(
+            children: [
+              Text(
+                'Attachments (${_attachments.length})',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.text,
+                ),
+              ),
+              const Spacer(),
+              GestureDetector(
+                onTap: _showAddAttachmentSheet,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xs,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: AppRadius.pillBorder,
+                  ),
+                  child: const Text(
+                    '+ Add',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+
+          if (_attachments.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+              child: Text(
+                'No attachments yet.',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textMuted,
+                ),
+              ),
+            )
+          else
+            ...() {
+              final rows = <Widget>[];
+              for (var i = 0; i < _attachments.length; i++) {
+                final a = _attachments[i];
+                if (i > 0) rows.add(const SizedBox(height: 6));
+                rows.add(
+                  AttachmentRow(
+                    filename: a.fileName,
+                    sizeBytes: a.fileSize,
+                    extension: a.fileType,
+                    onKebabTap: () => _showAttachmentKebab(a),
+                  ),
+                );
+              }
+              return rows;
+            }(),
         ],
+      ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: AppColors.bg,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      leadingWidth: 38 + AppSpacing.xl, // button + left padding
+      leading: Padding(
+        padding: const EdgeInsets.only(left: AppSpacing.xl),
+        child: _CircleButton(
+          onTap: () => Navigator.of(context).pop(),
+          child: Transform.rotate(
+            angle: math.pi,
+            child: const AppIcon(
+              AppIconName.chevron,
+              color: AppColors.text,
+              size: 20,
+            ),
+          ),
+        ),
+      ),
+      centerTitle: true,
+      title: const Text(
+        'Item details',
+        style: TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          color: AppColors.text,
+        ),
+      ),
+      actions: [
+        PopupMenuButton<_MenuAction>(
+          onSelected: _handleMenuAction,
+          shape: const RoundedRectangleBorder(
+            borderRadius: AppRadius.mdBorder,
+          ),
+          color: AppColors.surface,
+          itemBuilder: (_) => const [
+            PopupMenuItem(
+              value: _MenuAction.edit,
+              child: Text('Edit'),
+            ),
+            PopupMenuItem(
+              value: _MenuAction.renew,
+              child: Text('Renew'),
+            ),
+            PopupMenuItem(
+              value: _MenuAction.markDone,
+              child: Text('Mark as done'),
+            ),
+            PopupMenuItem(
+              value: _MenuAction.delete,
+              child: Text(
+                'Delete',
+                style: TextStyle(color: AppColors.accent),
+              ),
+            ),
+          ],
+          child: Padding(
+            padding: const EdgeInsets.only(right: AppSpacing.xl),
+            child: _CircleButton(
+              child: const Text(
+                '···',
+                style: TextStyle(
+                  fontSize: 18,
+                  letterSpacing: 1,
+                  color: AppColors.text,
+                  height: 1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+// ── Category → AppIconName mapping ───────────────────────────────────────────
+
+AppIconName _categoryIconName(String category) {
+  final l = category.toLowerCase();
+  if (l.contains('insurance') ||
+      l.contains('document') ||
+      l.contains('passport') ||
+      l.contains('license') ||
+      l.contains('warranty') ||
+      l.contains('id')) {
+    return AppIconName.doc;
+  }
+  if (l.contains('medicine') ||
+      l.contains('medical') ||
+      l.contains('health') ||
+      l.contains('pill') ||
+      l.contains('prescription')) {
+    return AppIconName.pill;
+  }
+  if (l.contains('grocery') ||
+      l.contains('food') ||
+      l.contains('pantry') ||
+      l.contains('almond')) {
+    return AppIconName.cart;
+  }
+  if (l.contains('subscription') ||
+      l.contains('digital') ||
+      l.contains('membership')) {
+    return AppIconName.pie;
+  }
+  if (l.contains('bill') || l.contains('payment') || l.contains('charge')) {
+    return AppIconName.doc;
+  }
+  if (l.contains('household') || l.contains('home')) {
+    return AppIconName.shield;
+  }
+  return AppIconName.shield;
+}
+
+// ── Private sub-widgets ───────────────────────────────────────────────────────
+
+class _CircleButton extends StatelessWidget {
+  const _CircleButton({this.onTap, required this.child});
+
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          shape: BoxShape.circle,
+          border: Border.all(color: AppColors.border),
+        ),
+        alignment: Alignment.center,
+        child: child,
       ),
     );
   }
 }
 
-class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, required this.color});
+class _MetaRow extends StatelessWidget {
+  const _MetaRow({
+    required this.label,
+    required this.value,
+    this.valueMuted = false,
+    this.isLast = false,
+  });
 
   final String label;
-  final Color color;
+  final String value;
+  final bool valueMuted;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: color == StayOnTheme.accentYellow
-              ? StayOnTheme.textMain
-              : color,
-          fontWeight: FontWeight.w800,
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textMuted,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Flexible(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: valueMuted ? AppColors.textMuted : AppColors.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (!isLast)
+          const Divider(height: 1, thickness: 1, color: AppColors.border),
+      ],
+    );
+  }
+}
+
+class _SheetTile extends StatelessWidget {
+  const _SheetTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.color,
+  });
+
+  final AppIconName icon;
+  final String label;
+  final VoidCallback onTap;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? AppColors.text;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl,
+          vertical: AppSpacing.md,
+        ),
+        child: Row(
+          children: [
+            AppIcon(icon, color: c, size: 20),
+            const SizedBox(width: AppSpacing.md),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: c,
+              ),
+            ),
+          ],
         ),
       ),
     );
