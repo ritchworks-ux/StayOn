@@ -1,7 +1,7 @@
 class DatabaseSchema {
   DatabaseSchema._();
 
-  static const int version = 1;
+  static const int version = 2;
   static const String databaseName = 'stayon.db';
 
   static const List<String> createStatements = [
@@ -33,6 +33,7 @@ class DatabaseSchema {
       date TEXT NOT NULL,
       reminderOffsets TEXT NOT NULL,
       notes TEXT,
+      price REAL,
       status TEXT NOT NULL,
       isRecurring INTEGER NOT NULL DEFAULT 0,
       recurringInterval TEXT,

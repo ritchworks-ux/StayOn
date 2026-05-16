@@ -36,23 +36,20 @@ void main() {
   });
 
   testWidgets('StayOn opens on the home screen', (WidgetTester tester) async {
-    await tester.pumpWidget(const StayOnApp());
-    await tester.pumpAndSettle();
+    await tester.pumpWidget(const StayOnApp(showOnboarding: false));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.text('StayOn'), findsOneWidget);
-    expect(
-      find.text('Your everyday expiry and renewal companion.'),
-      findsWidgets,
-    );
-    expect(find.text('Due Soon'), findsOneWidget);
-    expect(find.text('+ Add Item'), findsOneWidget);
+    expect(find.text('there'), findsOneWidget);
+    expect(find.text('Due soon'), findsOneWidget);
+    expect(find.text('Upcoming expiries'), findsOneWidget);
   });
 
   testWidgets('AddItemScreen shows manual form and attachments', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const StayOnAppShell(child: AddItemScreen()));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(find.text('Item Name'), findsOneWidget);
     expect(find.text('Category'), findsOneWidget);
@@ -61,9 +58,7 @@ void main() {
     expect(find.text('Assigned To'), findsOneWidget);
     expect(find.text('Notes'), findsOneWidget);
     expect(find.text('Smart Attachments'), findsOneWidget);
-    expect(find.text('Take Photo'), findsOneWidget);
-    expect(find.text('Upload Photo'), findsOneWidget);
-    expect(find.text('Upload File'), findsOneWidget);
+    expect(find.text('Add upload'), findsOneWidget);
   });
 }
 

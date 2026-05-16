@@ -27,6 +27,7 @@ class _EditItemScreenState extends State<EditItemScreen> {
   final _formKey = GlobalKey<FormState>();
   final _itemNameController = TextEditingController();
   final _notesController = TextEditingController();
+  final _priceController = TextEditingController();
 
   String? _selectedCategory;
   final Set<String> _selectedReminders = {};
@@ -118,6 +119,8 @@ class _EditItemScreenState extends State<EditItemScreen> {
     _itemNameController.text = widget.item.name;
     _selectedFamilyMemberId = widget.item.assignedToId;
     _notesController.text = widget.item.notes ?? '';
+    _priceController.text =
+        widget.item.price != null ? widget.item.price.toString() : '';
     _loadFamilyMembers();
   }
 
@@ -125,6 +128,7 @@ class _EditItemScreenState extends State<EditItemScreen> {
   void dispose() {
     _itemNameController.dispose();
     _notesController.dispose();
+    _priceController.dispose();
     super.dispose();
   }
 
@@ -280,6 +284,7 @@ class _EditItemScreenState extends State<EditItemScreen> {
       assignedToId: assignedMember?.id,
       assignedToName: assignedName,
       notes: _optionalText(_notesController.text),
+      price: double.tryParse(_priceController.text.trim()),
       attachmentName: _attachmentName,
       attachmentType: _attachmentType,
       attachmentPath: _attachmentPath,
@@ -436,6 +441,18 @@ class _EditItemScreenState extends State<EditItemScreen> {
                                 ).copyWith(
                                   hintText: selectedTemplate.notesPlaceholder,
                                 ),
+                          ),
+                          const SizedBox(height: 16),
+                          TextFormField(
+                            controller: _priceController,
+                            keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true,
+                            ),
+                            decoration: const InputDecoration(
+                              labelText: 'Purchase price optional',
+                              hintText: 'e.g. 1200',
+                              prefixText: '₱ ',
+                            ),
                           ),
                         ],
                       ),

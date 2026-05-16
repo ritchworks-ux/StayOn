@@ -10,6 +10,7 @@ import '../repositories/attachment_repository.dart';
 import '../repositories/item_repository.dart';
 import '../services/attachment_service.dart';
 import '../services/notification_service.dart';
+import '../theme/app_colors_ext.dart';
 import '../theme/tokens.dart';
 import '../utils/item_status.dart';
 import '../widgets/app_icon.dart';
@@ -90,24 +91,25 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
     final days = itemDay.difference(today).inDays;
     final renewal = _isRenewalCategory(item.category);
 
+    final colors = context.appColors;
     if (item.isDone) {
-      return (prefix: 'Marked done on', dateColor: AppColors.textMuted);
+      return (prefix: 'Marked done on', dateColor: colors.textMuted);
     }
     if (days < 0) {
-      return (prefix: 'Expired on', dateColor: AppColors.accent);
+      return (prefix: 'Expired on', dateColor: colors.accent);
     }
     if (days <= 7) {
       final verb = renewal ? 'Renews' : 'Expires';
       final daysLabel = days == 1 ? '1 day' : '$days days';
       return (
         prefix: '$verb in $daysLabel',
-        dateColor: AppColors.accent,
+        dateColor: colors.accent,
       );
     }
     final verb = renewal ? 'Renews on' : 'Expires on';
     return (
       prefix: verb,
-      dateColor: AppCategoryColors.iconColor(item.category),
+      dateColor: colors.categoryIconColor(item.category),
     );
   }
 
@@ -264,7 +266,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            style: TextButton.styleFrom(foregroundColor: AppColors.accent),
+            style: TextButton.styleFrom(foregroundColor: context.appColors.accent),
             onPressed: () => Navigator.pop(context, true),
             child: const Text('Delete'),
           ),
@@ -295,7 +297,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   Future<void> _showAddAttachmentSheet() async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.appColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadius.lg),
       ),
@@ -308,7 +310,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.border,
+                color: ctx.appColors.border,
                 borderRadius: AppRadius.pillBorder,
               ),
             ),
@@ -377,7 +379,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   Future<void> _showAttachmentKebab(Attachment attachment) async {
     await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.appColors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: AppRadius.lg),
       ),
@@ -390,7 +392,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               width: 36,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.border,
+                color: ctx.appColors.border,
                 borderRadius: AppRadius.pillBorder,
               ),
             ),
@@ -414,7 +416,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             _SheetTile(
               icon: AppIconName.check,
               label: 'Delete',
-              color: AppColors.accent,
+              color: ctx.appColors.accent,
               onTap: () async {
                 Navigator.pop(ctx);
                 await _deleteAttachment(attachment);
@@ -482,7 +484,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         shape: const RoundedRectangleBorder(
           borderRadius: AppRadius.mdBorder,
         ),
-        backgroundColor: AppColors.text,
+        backgroundColor: context.appColors.text,
       ),
     );
   }
@@ -493,12 +495,12 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   Widget build(BuildContext context) {
     final display = _statusDisplay();
     final iconName = _categoryIconName(_item.category);
-    final iconColor = AppCategoryColors.iconColor(_item.category);
-    final iconBg = AppCategoryColors.iconBg(_item.category);
+    final iconColor = context.appColors.categoryIconColor(_item.category);
+    final iconBg = context.appColors.categoryIconBg(_item.category);
     final dateStr = formatStayOnDate(_displayDate());
 
     return Scaffold(
-      backgroundColor: AppColors.bg,
+      backgroundColor: context.appColors.bg,
       appBar: _buildAppBar(),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(
@@ -515,9 +517,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               vertical: AppSpacing.lg,       // 16
             ),
             decoration: BoxDecoration(
-              color: AppColors.surface,
+              color: context.appColors.surface,
               borderRadius: AppRadius.lgBorder,
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: context.appColors.border),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -544,18 +546,18 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     children: [
                       Text(
                         _item.name,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.text,
+                          color: context.appColors.text,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         display.prefix,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: AppColors.textMuted,
+                          color: context.appColors.textMuted,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -579,10 +581,13 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           _MetaRow(label: 'Category', value: _item.category),
           _MetaRow(label: 'Assigned to', value: _assignedDisplay()),
           _MetaRow(label: 'Reminder', value: _formatReminders()),
+          _MetaRow(label: 'Notes', value: _notesDisplay(), valueMuted: (_item.notes ?? '').trim().isEmpty),
           _MetaRow(
-            label: 'Notes',
-            value: _notesDisplay(),
-            valueMuted: (_item.notes ?? '').trim().isEmpty,
+            label: 'Purchase price',
+            value: _item.price != null
+                ? '₱${_item.price!.toStringAsFixed(2)}'
+                : '—',
+            valueMuted: _item.price == null,
             isLast: true,
           ),
 
@@ -592,10 +597,10 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
             children: [
               Text(
                 'Attachments (${_attachments.length})',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.text,
+                  color: context.appColors.text,
                 ),
               ),
               const Spacer(),
@@ -607,15 +612,15 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
                     vertical: AppSpacing.xs,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.primarySoft,
+                    color: context.appColors.primarySoft,
                     borderRadius: AppRadius.pillBorder,
                   ),
-                  child: const Text(
+                  child: Text(
                     '+ Add',
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                      color: context.appColors.primary,
                     ),
                   ),
                 ),
@@ -629,10 +634,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
               padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               child: Text(
                 'No attachments yet.',
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textMuted,
-                ),
+                style: TextStyle(fontSize: 13, color: context.appColors.textMuted),
               ),
             )
           else
@@ -658,73 +660,47 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   }
 
   PreferredSizeWidget _buildAppBar() {
+    final colors = context.appColors;
     return AppBar(
-      backgroundColor: AppColors.bg,
+      backgroundColor: colors.bg,
       elevation: 0,
       scrolledUnderElevation: 0,
-      leadingWidth: 38 + AppSpacing.xl, // button + left padding
+      leadingWidth: 38 + AppSpacing.xl,
       leading: Padding(
         padding: const EdgeInsets.only(left: AppSpacing.xl),
         child: _CircleButton(
           onTap: () => Navigator.of(context).pop(),
           child: Transform.rotate(
             angle: math.pi,
-            child: const AppIcon(
-              AppIconName.chevron,
-              color: AppColors.text,
-              size: 20,
-            ),
+            child: AppIcon(AppIconName.chevron, color: colors.text, size: 20),
           ),
         ),
       ),
       centerTitle: true,
-      title: const Text(
+      title: Text(
         'Item details',
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
-          color: AppColors.text,
-        ),
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: colors.text),
       ),
       actions: [
         PopupMenuButton<_MenuAction>(
           onSelected: _handleMenuAction,
-          shape: const RoundedRectangleBorder(
-            borderRadius: AppRadius.mdBorder,
-          ),
-          color: AppColors.surface,
-          itemBuilder: (_) => const [
-            PopupMenuItem(
-              value: _MenuAction.edit,
-              child: Text('Edit'),
-            ),
-            PopupMenuItem(
-              value: _MenuAction.renew,
-              child: Text('Renew'),
-            ),
-            PopupMenuItem(
-              value: _MenuAction.markDone,
-              child: Text('Mark as done'),
-            ),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdBorder),
+          color: colors.surface,
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: _MenuAction.edit, child: Text('Edit')),
+            const PopupMenuItem(value: _MenuAction.renew, child: Text('Renew')),
+            const PopupMenuItem(value: _MenuAction.markDone, child: Text('Mark as done')),
             PopupMenuItem(
               value: _MenuAction.delete,
-              child: Text(
-                'Delete',
-                style: TextStyle(color: AppColors.accent),
-              ),
+              child: Text('Delete', style: TextStyle(color: colors.accent)),
             ),
           ],
           child: Padding(
             padding: const EdgeInsets.only(right: AppSpacing.xl),
             child: _CircleButton(
-              child: const Text(
+              child: Text(
                 '···',
-                style: TextStyle(
-                  fontSize: 18,
-                  letterSpacing: 1,
-                  color: AppColors.text,
-                  height: 1,
-                ),
+                style: TextStyle(fontSize: 18, letterSpacing: 1, color: colors.text, height: 1),
               ),
             ),
           ),
@@ -789,9 +765,9 @@ class _CircleButton extends StatelessWidget {
         width: 38,
         height: 38,
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.appColors.surface,
           shape: BoxShape.circle,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: context.appColors.border),
         ),
         alignment: Alignment.center,
         child: child,
@@ -825,10 +801,7 @@ class _MetaRow extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.textMuted,
-                ),
+                style: TextStyle(fontSize: 13, color: context.appColors.textMuted),
               ),
               const SizedBox(width: AppSpacing.lg),
               Flexible(
@@ -838,7 +811,7 @@ class _MetaRow extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w700,
-                    color: valueMuted ? AppColors.textMuted : AppColors.text,
+                    color: valueMuted ? context.appColors.textMuted : context.appColors.text,
                   ),
                 ),
               ),
@@ -846,7 +819,7 @@ class _MetaRow extends StatelessWidget {
           ),
         ),
         if (!isLast)
-          const Divider(height: 1, thickness: 1, color: AppColors.border),
+          Divider(height: 1, thickness: 1, color: context.appColors.border),
       ],
     );
   }
@@ -867,7 +840,7 @@ class _SheetTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = color ?? AppColors.text;
+    final c = color ?? context.appColors.text;
     return InkWell(
       onTap: onTap,
       child: Padding(

@@ -42,6 +42,13 @@ class AppDatabase {
       onCreate: (db, version) async {
         await _createSchema(db);
       },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE items ADD COLUMN price REAL',
+          );
+        }
+      },
       onOpen: (db) async {
         await _createSchema(db);
       },

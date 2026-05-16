@@ -272,4 +272,177 @@ class StayOnTheme {
   }
 
   static ThemeData get light => lightTheme;
+
+  static ThemeData get darkTheme {
+    final textTheme = GoogleFonts.nunitoTextTheme(
+      const TextTheme(
+        displayLarge: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, letterSpacing: -0.56, color: AppColorsDark.text, height: 1.1),
+        displayMedium: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, letterSpacing: -0.26, color: AppColorsDark.text, height: 1.1),
+        displaySmall: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColorsDark.text, height: 1.0),
+        headlineMedium: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.17, color: AppColorsDark.text),
+        headlineSmall: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColorsDark.text),
+        bodyLarge: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColorsDark.text),
+        bodyMedium: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColorsDark.text),
+        bodySmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColorsDark.textMuted),
+        labelLarge: TextStyle(fontSize: 11, fontWeight: FontWeight.w500, letterSpacing: 0.44, color: AppColorsDark.textMuted),
+        labelMedium: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: AppColorsDark.textMuted),
+        labelSmall: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColorsDark.textMuted),
+      ),
+    );
+
+    const colorScheme = ColorScheme(
+      brightness: Brightness.dark,
+      primary: AppColorsDark.primary,
+      onPrimary: Colors.white,
+      primaryContainer: AppColorsDark.primarySoft,
+      onPrimaryContainer: AppColorsDark.primaryDark,
+      secondary: AppColorsDark.accent,
+      onSecondary: Colors.white,
+      secondaryContainer: AppColorsDark.accentSoft,
+      onSecondaryContainer: AppColorsDark.text,
+      error: errorRed,
+      onError: Colors.white,
+      surface: AppColorsDark.surface,
+      onSurface: AppColorsDark.text,
+      surfaceContainerHighest: AppColorsDark.surfaceAlt,
+      outline: AppColorsDark.border,
+      outlineVariant: AppColorsDark.border,
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: AppColorsDark.bg,
+      textTheme: textTheme,
+
+      appBarTheme: AppBarTheme(
+        backgroundColor: AppColorsDark.bg,
+        foregroundColor: AppColorsDark.text,
+        elevation: 0,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.nunito(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          color: AppColorsDark.text,
+          letterSpacing: -0.17,
+        ),
+      ),
+
+      cardTheme: CardThemeData(
+        color: AppColorsDark.surface,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppRadius.mdBorder,
+          side: BorderSide(color: AppColorsDark.border),
+        ),
+        shadowColor: Colors.transparent,
+      ),
+
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColorsDark.surface,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.lg,
+        ),
+        labelStyle: GoogleFonts.nunito(
+          fontSize: 11,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.44,
+          color: AppColorsDark.textMuted,
+        ),
+        hintStyle: GoogleFonts.nunito(
+          color: AppColorsDark.textMuted,
+          fontWeight: FontWeight.w500,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: AppRadius.mdBorder,
+          borderSide: const BorderSide(color: AppColorsDark.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: AppRadius.mdBorder,
+          borderSide: const BorderSide(color: AppColorsDark.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: AppRadius.mdBorder,
+          borderSide: const BorderSide(color: AppColorsDark.primary, width: 2),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.mdBorder,
+          borderSide: const BorderSide(color: errorRed),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.mdBorder,
+          borderSide: const BorderSide(color: errorRed, width: 2),
+        ),
+      ),
+
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColorsDark.primary,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          minimumSize: const Size.fromHeight(56),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxl, vertical: AppSpacing.lg + 2),
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.pillBorder),
+          textStyle: GoogleFonts.nunito(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+      ),
+
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColorsDark.primary,
+          textStyle: GoogleFonts.nunito(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ),
+
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColorsDark.surfaceAlt,
+        labelStyle: GoogleFonts.nunito(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: AppColorsDark.textMuted,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.xs),
+        shape: const StadiumBorder(),
+        side: BorderSide.none,
+      ),
+
+      dividerTheme: const DividerThemeData(
+        color: AppColorsDark.border,
+        thickness: 1,
+        space: 0,
+      ),
+
+      datePickerTheme: DatePickerThemeData(
+        backgroundColor: AppColorsDark.surface,
+        headerBackgroundColor: AppColorsDark.primary,
+        headerForegroundColor: Colors.white,
+        todayForegroundColor: WidgetStateProperty.all(AppColorsDark.primary),
+        todayBorder: const BorderSide(color: AppColorsDark.primary),
+        dayForegroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return Colors.white;
+          return AppColorsDark.text;
+        }),
+        dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) return AppColorsDark.primary;
+          return null;
+        }),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.lgBorder),
+      ),
+
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: AppColorsDark.surface,
+        selectedItemColor: AppColorsDark.primary,
+        unselectedItemColor: AppColorsDark.textMuted,
+        selectedLabelStyle: GoogleFonts.nunito(fontSize: 10.5, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: GoogleFonts.nunito(fontSize: 10.5, fontWeight: FontWeight.w600),
+        elevation: 0,
+        showSelectedLabels: true,
+        showUnselectedLabels: true,
+        type: BottomNavigationBarType.fixed,
+      ),
+    );
+  }
 }

@@ -32,6 +32,38 @@ abstract final class AppColors {
   static const border = Color(0x1414281E);
 }
 
+abstract final class AppColorsDark {
+  // Backgrounds
+  static const bg = Color(0xFF0C1410);
+  static const surface = Color(0xFF16201C);
+  static const surfaceAlt = Color(0xFF1C2A24);
+
+  // Text
+  static const text = Color(0xFFEBF5EC);
+  static const textMuted = Color(0xFF7FA899);
+
+  // Brand greens (primary unchanged, primaryDark inverted for dark bg)
+  static const primary = Color(0xFF1F6F3E);
+  static const primaryDark = Color(0xFF6FD99E);
+  static const primarySoft = Color(0xFF1A3522);
+
+  // Accent / urgency coral (unchanged)
+  static const accent = Color(0xFFE8754E);
+  static const accentSoft = Color(0xFF3D2416);
+  static const warn = Color(0xFFE8754E);
+
+  // Blue (unchanged)
+  static const blue = Color(0xFF3A6FB6);
+  static const blueSoft = Color(0xFF1A2B40);
+
+  // Amber (unchanged)
+  static const amber = Color(0xFFC68B23);
+  static const amberSoft = Color(0xFF3B2C0E);
+
+  // Border — rgba(235,245,236,0.12)
+  static const border = Color(0x1FEBF5EC);
+}
+
 abstract final class AppSpacing {
   static const xs = 4.0;
   static const sm = 8.0;

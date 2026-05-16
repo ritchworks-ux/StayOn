@@ -324,6 +324,64 @@ class _AddItemScreenState extends State<AddItemScreen> {
     });
   }
 
+  Future<void> _showAttachmentOptions() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: StayOnTheme.textMain.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _AttachmentOptionTile(
+                  icon: Icons.camera_alt_rounded,
+                  title: 'Take a Photo',
+                  subtitle: 'Use the camera for a receipt, label, or document.',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _takePhoto();
+                  },
+                ),
+                _AttachmentOptionTile(
+                  icon: Icons.photo_library_rounded,
+                  title: 'Upload Image',
+                  subtitle: 'Choose a photo or screenshot from your library.',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _uploadPhoto();
+                  },
+                ),
+                _AttachmentOptionTile(
+                  icon: Icons.upload_file_rounded,
+                  title: 'Upload File',
+                  subtitle: 'Attach a PDF or document from your device.',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _uploadFile();
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   void _removeAttachment() {
     setState(() {
       _attachment = null;
@@ -904,26 +962,14 @@ class _AddItemScreenState extends State<AddItemScreen> {
                                 ),
                           ),
                           const SizedBox(height: 18),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 10,
-                            children: [
-                              _AttachmentActionButton(
-                                icon: Icons.camera_alt_rounded,
-                                label: 'Take Photo',
-                                onPressed: _takePhoto,
-                              ),
-                              _AttachmentActionButton(
-                                icon: Icons.photo_library_rounded,
-                                label: 'Upload Photo',
-                                onPressed: _uploadPhoto,
-                              ),
-                              _AttachmentActionButton(
-                                icon: Icons.upload_file_rounded,
-                                label: 'Upload File',
-                                onPressed: _uploadFile,
-                              ),
-                            ],
+                          ElevatedButton.icon(
+                            onPressed: _showAttachmentOptions,
+                            icon: const Icon(Icons.add_photo_alternate_rounded),
+                            label: Text(
+                              _attachment == null
+                                  ? 'Add upload'
+                                  : 'Replace upload',
+                            ),
                           ),
                           if (_attachment != null) ...[
                             const SizedBox(height: 18),
@@ -1190,27 +1236,75 @@ class _MockSuggestion {
   }
 }
 
-class _AttachmentActionButton extends StatelessWidget {
-  const _AttachmentActionButton({
+class _AttachmentOptionTile extends StatelessWidget {
+  const _AttachmentOptionTile({
     required this.icon,
-    required this.label,
-    required this.onPressed,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
   });
 
   final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ElevatedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 18),
-      label: Text(label),
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: StayOnTheme.backgroundLight,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: StayOnTheme.textMain.withValues(alpha: 0.08),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: StayOnTheme.primaryGreen.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(icon, color: StayOnTheme.primaryGreen),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: StayOnTheme.textMain.withValues(alpha: 0.62),
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: StayOnTheme.primaryGreen,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

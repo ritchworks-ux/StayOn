@@ -29,6 +29,7 @@ class StayOnItem {
     this.attachmentPath,
     this.purchaseDate,
     this.warrantyEndDate,
+    this.price,
     bool? isDone,
     this.completedAt,
     this.renewedAt,
@@ -38,7 +39,7 @@ class StayOnItem {
        date = date ?? expiryDate ?? DateTime.now(),
        reminderOffsets =
            reminderOffsets ??
-           _offsetsFromReminderLabels(reminders ?? [?reminder]),
+           _offsetsFromReminderLabels(reminders ?? <String?>[reminder]),
        status = status ?? 'active',
        isRecurring = isRecurring ?? false,
        createdAt = createdAt ?? DateTime.now(),
@@ -75,6 +76,7 @@ class StayOnItem {
   final String? attachmentPath;
   final DateTime? purchaseDate;
   final DateTime? warrantyEndDate;
+  final double? price;
   final bool isDone;
   final DateTime? completedAt;
   final DateTime? renewedAt;
@@ -113,6 +115,7 @@ class StayOnItem {
       'date': date.toIso8601String(),
       'reminderOffsets': jsonEncode(reminderOffsets),
       'notes': notes,
+      'price': price,
       'status': status,
       'isRecurring': isRecurring ? 1 : 0,
       'recurringInterval': recurringInterval,
@@ -132,6 +135,7 @@ class StayOnItem {
       date: DateTime.parse(map['date'] as String),
       reminderOffsets: _decodeOffsets(map['reminderOffsets']),
       notes: map['notes'] as String?,
+      price: (map['price'] as num?)?.toDouble(),
       status: map['status'] as String? ?? 'active',
       isRecurring: (map['isRecurring'] as int? ?? 0) == 1,
       recurringInterval: map['recurringInterval'] as String?,
@@ -158,6 +162,7 @@ class StayOnItem {
       'attachmentPath': attachmentPath,
       'purchaseDate': purchaseDate?.toIso8601String(),
       'warrantyEndDate': warrantyEndDate?.toIso8601String(),
+      'price': price,
       'isDone': isDone,
       'completedAt': completedAt?.toIso8601String(),
       'renewedAt': renewedAt?.toIso8601String(),
@@ -175,6 +180,7 @@ class StayOnItem {
         date: DateTime.parse(json['date'] as String),
         reminderOffsets: _decodeOffsets(json['reminderOffsets']),
         notes: json['notes'] as String?,
+        price: (json['price'] as num?)?.toDouble(),
         status: json['status'] as String? ?? 'active',
         isRecurring: _boolValue(json['isRecurring']),
         recurringInterval: json['recurringInterval'] as String?,
@@ -205,6 +211,7 @@ class StayOnItem {
       attachmentPath: json['attachmentPath'] as String?,
       purchaseDate: _optionalDateTime(json['purchaseDate']),
       warrantyEndDate: _optionalDateTime(json['warrantyEndDate']),
+      price: (json['price'] as num?)?.toDouble(),
       isDone: json['isDone'] as bool? ?? false,
       completedAt: _optionalDateTime(json['completedAt']),
       renewedAt: _optionalDateTime(json['renewedAt']),
@@ -241,6 +248,7 @@ class StayOnItem {
     String? attachmentPath,
     DateTime? purchaseDate,
     DateTime? warrantyEndDate,
+    double? price,
     bool? isDone,
     DateTime? completedAt,
     DateTime? renewedAt,
@@ -254,6 +262,7 @@ class StayOnItem {
       date: date ?? expiryDate ?? this.date,
       reminderOffsets: reminderOffsets ?? this.reminderOffsets,
       notes: notes ?? this.notes,
+      price: price ?? this.price,
       status: status ?? this.status,
       isRecurring: isRecurring ?? this.isRecurring,
       recurringInterval: recurringInterval ?? this.recurringInterval,

@@ -1,26 +1,25 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_colors_ext.dart';
 import '../theme/tokens.dart';
 
-// Extension badge color map per DESIGN_TOKENS.md § Attachment colors
-// PDF → #D14545 on #FBE6E6, PNG → blue on blueSoft, JPG/JPEG → amber on amberSoft
 class _ExtColors {
   const _ExtColors({required this.text, required this.bg});
   final Color text;
   final Color bg;
 }
 
-_ExtColors _extColors(String ext) {
+_ExtColors _extColors(String ext, AppColorSet colors) {
   switch (ext.toLowerCase()) {
     case 'pdf':
       return const _ExtColors(text: Color(0xFFD14545), bg: Color(0xFFFBE6E6));
     case 'png':
-      return const _ExtColors(text: AppColors.blue, bg: AppColors.blueSoft);
+      return _ExtColors(text: colors.blue, bg: colors.blueSoft);
     case 'jpg':
     case 'jpeg':
-      return const _ExtColors(text: AppColors.amber, bg: AppColors.amberSoft);
+      return _ExtColors(text: colors.amber, bg: colors.amberSoft);
     default:
-      return const _ExtColors(text: AppColors.textMuted, bg: AppColors.surfaceAlt);
+      return _ExtColors(text: colors.textMuted, bg: colors.surfaceAlt);
   }
 }
 
@@ -53,8 +52,9 @@ class AttachmentRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final appColors = context.appColors;
     final ext = extension.toLowerCase().replaceAll('.', '');
-    final colors = _extColors(ext);
+    final extColors = _extColors(ext, appColors);
     final sizeStr = _formatBytes(sizeBytes);
 
     return Container(
@@ -63,9 +63,9 @@ class AttachmentRow extends StatelessWidget {
         vertical: AppSpacing.sm + 2,
       ),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: appColors.surface,
         borderRadius: AppRadius.mdBorder,
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: appColors.border),
       ),
       child: Row(
         children: [
@@ -74,7 +74,7 @@ class AttachmentRow extends StatelessWidget {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: colors.bg,
+              color: extColors.bg,
               borderRadius: AppRadius.smBorder,
             ),
             alignment: Alignment.center,
@@ -83,7 +83,7 @@ class AttachmentRow extends StatelessWidget {
               style: TextStyle(
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
-                color: colors.text,
+                color: extColors.text,
                 letterSpacing: 0.2,
               ),
             ),
@@ -99,10 +99,10 @@ class AttachmentRow extends StatelessWidget {
                   filename,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.text,
+                    color: appColors.text,
                     height: 1.2,
                   ),
                 ),
@@ -110,10 +110,7 @@ class AttachmentRow extends StatelessWidget {
                   const SizedBox(height: 1),
                   Text(
                     sizeStr,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textMuted,
-                    ),
+                    style: TextStyle(fontSize: 11, color: appColors.textMuted),
                   ),
                 ],
               ],
@@ -123,14 +120,14 @@ class AttachmentRow extends StatelessWidget {
           GestureDetector(
             onTap: onKebabTap,
             behavior: HitTestBehavior.opaque,
-            child: const Padding(
-              padding: EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.sm, AppSpacing.xs, AppSpacing.xs, AppSpacing.xs),
               child: Text(
                 '···',
                 style: TextStyle(
                   fontSize: 18,
                   letterSpacing: 1,
-                  color: AppColors.textMuted,
+                  color: appColors.textMuted,
                 ),
               ),
             ),

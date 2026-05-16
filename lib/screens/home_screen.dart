@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/category_template.dart';
 import '../models/family_member.dart';
@@ -9,6 +10,8 @@ import '../repositories/item_repository.dart';
 import '../services/attachment_service.dart';
 import '../services/notification_service.dart';
 import '../services/ocr_service.dart';
+import '../services/theme_service.dart';
+import '../theme/app_colors_ext.dart';
 import '../theme/stayon_theme.dart';
 import '../theme/tokens.dart';
 import '../utils/item_status.dart';
@@ -45,6 +48,9 @@ const _terminalActionStatuses = {
   'Mark Complete',
 };
 
+const int _homeDueSoonDays = 7;
+const int _homePreviewItemLimit = 5;
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -63,6 +69,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final _itemNameController = TextEditingController();
   final _notesController = TextEditingController();
+  final _priceController = TextEditingController();
   final _customPersonController = TextEditingController();
   final _customCategoryController = TextEditingController();
 
@@ -71,6 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isEditing = false;
   bool _isLoading = true;
   String? _loadError;
+  String _userName = '';
   String _assignedTo = 'Me';
   String _category = 'Food / Grocery';
   IconData _customCategoryIcon = Icons.star_rounded;
@@ -81,17 +89,26 @@ class _HomeScreenState extends State<HomeScreen> {
   final _attachmentPaths = <String, String>{}; // display name → absolute path
   bool _isExtractingOcr = false;
   _PrototypeItem? _activeItem;
+  final Set<int> _visitedTabs = {0};
 
   @override
   void initState() {
     super.initState();
     _loadRepositoryData();
+    _loadUserName();
+  }
+
+  Future<void> _loadUserName() async {
+    final prefs = await SharedPreferences.getInstance();
+    final name = prefs.getString('user_first_name') ?? '';
+    if (mounted) setState(() => _userName = name);
   }
 
   @override
   void dispose() {
     _itemNameController.dispose();
     _notesController.dispose();
+    _priceController.dispose();
     _customPersonController.dispose();
     _customCategoryController.dispose();
     for (final controller in _extractedControllers.values) {
@@ -156,6 +173,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _startAddFlow() {
     _clearDraft();
     setState(() {
+      _visitedTabs.add(2);
       _tabIndex = 2;
       _wizardStep = 0;
       _isEditing = false;
@@ -163,9 +181,17 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  void _selectTab(int index) {
+    setState(() {
+      _visitedTabs.add(index);
+      _tabIndex = index;
+    });
+  }
+
   void _clearDraft() {
     _itemNameController.clear();
     _notesController.clear();
+    _priceController.clear();
     _customPersonController.clear();
     _customCategoryController.clear();
     _clearExtractedControllers();
@@ -269,17 +295,24 @@ class _HomeScreenState extends State<HomeScreen> {
       r'\b\d{4}[/\-.]\d{1,2}[/\-.]\d{1,2}\b',
     );
     final dateMatches = datePattern.allMatches(text).toList();
+    final detectedPrice = _extractPriceFromText(text);
 
     for (final entry in _extractedControllers.entries) {
       final fieldLower = entry.key.toLowerCase();
       if (fieldLower.contains('date') && dateMatches.isNotEmpty) {
         entry.value.text = dateMatches.first.group(0) ?? '';
+      } else if (_isAmountField(fieldLower) && detectedPrice != null) {
+        entry.value.text = detectedPrice.toStringAsFixed(2);
       } else if (fieldLower.contains('notes') ||
           fieldLower.contains('summary') ||
           fieldLower.contains('attachment')) {
-        entry.value.text =
-            text.length > 300 ? '${text.substring(0, 300)}…' : text;
+        entry.value.text = text.length > 300
+            ? '${text.substring(0, 300)}…'
+            : text;
       }
+    }
+    if (_priceController.text.trim().isEmpty && detectedPrice != null) {
+      _priceController.text = detectedPrice.toStringAsFixed(2);
     }
     setState(() {});
   }
@@ -383,6 +416,7 @@ class _HomeScreenState extends State<HomeScreen> {
       reminders: _reminders.toList(),
       attachments: List.of(_attachments),
       notes: _notesController.text.trim(),
+      price: double.tryParse(_priceController.text.trim()),
       status: status,
       extractedDetails: {
         for (final entry in _extractedControllers.entries)
@@ -404,6 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
       date: item.date,
       reminderOffsets: _offsetsForReminderLabels(item.reminders),
       notes: item.notes.trim().isEmpty ? null : item.notes.trim(),
+      price: item.price,
       status: itemStatusActive,
       isRecurring: false,
       createdAt: item.createdAt,
@@ -445,9 +480,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     final result = await Navigator.of(context).push<ItemDetailResult>(
-      MaterialPageRoute(
-        builder: (_) => ItemDetailScreen(item: stayOnItem!),
-      ),
+      MaterialPageRoute(builder: (_) => ItemDetailScreen(item: stayOnItem!)),
     );
     if (!mounted || result == null) return;
 
@@ -479,6 +512,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _attachmentPaths.clear();
     _itemNameController.text = item.name;
     _notesController.text = item.notes;
+    _priceController.text = item.price != null ? item.price.toString() : '';
     _assignedTo = _isKnownAssignee(item.assignedTo)
         ? item.assignedTo
         : 'Custom Person';
@@ -585,6 +619,7 @@ class _HomeScreenState extends State<HomeScreen> {
               items: _items,
               isLoading: _isLoading,
               errorMessage: _loadError,
+              userName: _userName,
               onRefresh: _loadRepositoryData,
               onAddItem: _startAddFlow,
               onOpenItem: _openItem,
@@ -600,6 +635,7 @@ class _HomeScreenState extends State<HomeScreen> {
               customCategoryColor: _customCategoryColor,
               itemNameController: _itemNameController,
               notesController: _notesController,
+              priceController: _priceController,
               customPersonController: _customPersonController,
               assignedTo: _assignedTo,
               importantDate: _importantDate,
@@ -651,17 +687,19 @@ class _HomeScreenState extends State<HomeScreen> {
               isExtracting: _isExtractingOcr,
             ),
             _AlertsTab(items: _items, onOpenItem: _openItem),
-            const FamilyScreen(),
+            _visitedTabs.contains(4)
+                ? const FamilyScreen()
+                : const SizedBox.shrink(),
           ],
         ),
       ),
       bottomNavigationBar: _CenterFabBar(
         tabIndex: _tabIndex,
-        onHome: () => setState(() => _tabIndex = 0),
-        onCalendar: () => setState(() => _tabIndex = 1),
+        onHome: () => _selectTab(0),
+        onCalendar: () => _selectTab(1),
         onAdd: _startAddFlow,
-        onAlerts: () => setState(() => _tabIndex = 3),
-        onFamily: () => setState(() => _tabIndex = 4),
+        onAlerts: () => _selectTab(3),
+        onFamily: () => _selectTab(4),
       ),
     );
   }
@@ -672,6 +710,7 @@ class _HomeTab extends StatelessWidget {
     required this.items,
     required this.isLoading,
     required this.errorMessage,
+    required this.userName,
     required this.onRefresh,
     required this.onAddItem,
     required this.onOpenItem,
@@ -680,6 +719,7 @@ class _HomeTab extends StatelessWidget {
   final List<_PrototypeItem> items;
   final bool isLoading;
   final String? errorMessage;
+  final String userName;
   final Future<void> Function() onRefresh;
   final VoidCallback onAddItem;
   final ValueChanged<_PrototypeItem> onOpenItem;
@@ -687,59 +727,74 @@ class _HomeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final expired = items.where((i) => i.dashboardStatus == 'Expired').length;
-    final dueSoon = items.where((i) => i.dashboardStatus == 'Due Soon').length;
-    final upcoming = items.where((i) => i.dashboardStatus == 'Upcoming').length;
+    final trackableItems = items.where(_isTrackableDashboardItem).toList();
+    final expired = trackableItems.where((i) => i.daysAway < 0).length;
+    final dueSoon = trackableItems
+        .where((i) => i.daysAway >= 0 && i.daysAway <= _homeDueSoonDays)
+        .length;
+    final upcoming = trackableItems
+        .where((i) => i.daysAway > _homeDueSoonDays)
+        .length;
     final urgent = expired + dueSoon;
+    final totalSpent = items.fold<double>(0, (sum, i) => sum + (i.price ?? 0));
 
-    final sortedItems = [...items]..sort((a, b) => a.date.compareTo(b.date));
-    final displayItems = sortedItems
-        .where((i) => i.dashboardStatus != 'Active')
-        .take(5)
-        .toList();
+    final sortedFutureItems =
+        trackableItems.where((i) => i.daysAway >= 0).toList()
+          ..sort((a, b) => a.date.compareTo(b.date));
+    final displayItems = sortedFutureItems.take(_homePreviewItemLimit).toList();
 
     final greeting = now.hour < 12
         ? 'Good morning,'
         : now.hour < 17
-            ? 'Good afternoon,'
-            : 'Good evening,';
+        ? 'Good afternoon,'
+        : 'Good evening,';
 
     return RefreshIndicator(
       onRefresh: onRefresh,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.xl,
-          10,
+          AppSpacing.lg,
           AppSpacing.xl,
           100,
         ),
         children: [
           // ── Header ──────────────────────────────────────────────
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Logo(variant: LogoVariant.wordmark, size: 26),
-              _BellButton(hasAlert: urgent > 0),
-            ],
+          SizedBox(
+            height: 46,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Logo(variant: LogoVariant.wordmark, size: 36),
+                  ),
+                ),
+                const _ThemeToggleButton(),
+                const SizedBox(width: 8),
+                _BellButton(hasAlert: urgent > 0),
+              ],
+            ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 18),
 
           // ── Greeting ─────────────────────────────────────────────
           Text(
             greeting,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppColors.textMuted,
+              color: context.appColors.textMuted,
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'there',
+          Text(
+            userName.isNotEmpty ? userName : 'there',
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w800,
-              color: AppColors.primaryDark,
+              color: context.appColors.primaryDark,
               letterSpacing: -0.3,
               height: 1.1,
             ),
@@ -762,8 +817,8 @@ class _HomeTab extends StatelessWidget {
                   label: 'Due soon',
                   count: dueSoon,
                   icon: Icons.hourglass_top_rounded,
-                  color: AppColors.warn,
-                  bgColor: AppColors.accentSoft,
+                  color: context.appColors.warn,
+                  bgColor: context.appColors.accentSoft,
                 ),
               ),
               const SizedBox(width: 10),
@@ -772,12 +827,16 @@ class _HomeTab extends StatelessWidget {
                   label: 'Upcoming',
                   count: upcoming,
                   icon: Icons.calendar_today_rounded,
-                  color: AppColors.blue,
-                  bgColor: AppColors.blueSoft,
+                  color: context.appColors.blue,
+                  bgColor: context.appColors.blueSoft,
                 ),
               ),
             ],
           ),
+          const SizedBox(height: 10),
+
+          // ── Spending insight ──────────────────────────────────────
+          _SpendingInsightTile(totalSpent: totalSpent),
           const SizedBox(height: 18),
 
           // ── Upcoming expiries ─────────────────────────────────────
@@ -789,21 +848,17 @@ class _HomeTab extends StatelessWidget {
                 'Upcoming expiries',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              TextButton(
-                onPressed: () {},
-                style: TextButton.styleFrom(
-                  minimumSize: Size.zero,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: context.appColors.primarySoft,
+                  borderRadius: AppRadius.pillBorder,
                 ),
-                child: const Text(
-                  'See all',
+                child: Text(
+                  '${displayItems.length} shown',
                   style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.primary,
+                    color: context.appColors.primary,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -821,15 +876,15 @@ class _HomeTab extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: context.appColors.surface,
                 borderRadius: AppRadius.mdBorder,
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: context.appColors.border),
               ),
-              child: const Center(
+              child: Center(
                 child: Text(
                   "You're all caught up. Add your first item to start staying ahead.",
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 14, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 14, color: context.appColors.textMuted),
                 ),
               ),
             )
@@ -849,6 +904,11 @@ class _HomeTab extends StatelessWidget {
   }
 }
 
+bool _isTrackableDashboardItem(_PrototypeItem item) {
+  return !_terminalActionStatuses.contains(item.status) &&
+      item.status != 'Archived';
+}
+
 class _WizardTab extends StatelessWidget {
   const _WizardTab({
     required this.step,
@@ -860,6 +920,7 @@ class _WizardTab extends StatelessWidget {
     required this.customCategoryColor,
     required this.itemNameController,
     required this.notesController,
+    required this.priceController,
     required this.customPersonController,
     required this.assignedTo,
     required this.importantDate,
@@ -899,6 +960,7 @@ class _WizardTab extends StatelessWidget {
   final Color customCategoryColor;
   final TextEditingController itemNameController;
   final TextEditingController notesController;
+  final TextEditingController priceController;
   final TextEditingController customPersonController;
   final String assignedTo;
   final DateTime importantDate;
@@ -965,6 +1027,7 @@ class _WizardTab extends StatelessWidget {
         return _AddItemStep(
           itemNameController: itemNameController,
           notesController: notesController,
+          priceController: priceController,
           customPersonController: customPersonController,
           assignedTo: assignedTo,
           familyMembers: familyMembers,
@@ -1049,6 +1112,7 @@ class _AddItemStep extends StatelessWidget {
   const _AddItemStep({
     required this.itemNameController,
     required this.notesController,
+    required this.priceController,
     required this.customPersonController,
     required this.assignedTo,
     required this.familyMembers,
@@ -1058,6 +1122,7 @@ class _AddItemStep extends StatelessWidget {
 
   final TextEditingController itemNameController;
   final TextEditingController notesController;
+  final TextEditingController priceController;
   final TextEditingController customPersonController;
   final String assignedTo;
   final List<FamilyMember> familyMembers;
@@ -1125,6 +1190,18 @@ class _AddItemStep extends StatelessWidget {
             decoration: const InputDecoration(
               labelText: 'Notes optional',
               hintText: 'Policy number, storage place, or family context',
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: priceController,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Purchase price',
+              hintText: 'Optional, or we can detect it from a receipt',
+              prefixText: '₱ ',
+              helperText: 'Leave blank if the upload already has the price.',
               counterText: '',
             ),
           ),
@@ -1282,35 +1359,65 @@ class _UploadStep extends StatelessWidget {
   Widget build(BuildContext context) {
     return _WizardCard(
       icon: Icons.document_scanner_rounded,
-      title: 'Upload / Scan File',
+      title: 'Upload or Scan',
       subtitle:
-          'Upload a receipt, warranty card, medicine label, document, or screenshot. StayOn will help extract useful details.',
+          'Add a receipt, warranty card, medicine label, document, or screenshot. StayOn will help extract useful details.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _SmallActionButton(
-                icon: Icons.camera_alt_rounded,
-                label: 'Take Photo',
-                onPressed: onTakePhoto,
-              ),
-              _SmallActionButton(
-                icon: Icons.image_rounded,
-                label: 'Upload Image',
-                onPressed: onUploadImage,
-              ),
-              _SmallActionButton(
-                icon: Icons.upload_file_rounded,
-                label: 'Upload File',
-                onPressed: onUploadFile,
-              ),
-            ],
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: context.appColors.primarySoft,
+              borderRadius: AppRadius.mdBorder,
+              border: Border.all(color: context.appColors.border),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: context.appColors.surface,
+                    borderRadius: AppRadius.iconTileBorder,
+                  ),
+                  child: Icon(
+                    Icons.upload_file_rounded,
+                    color: context.appColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Receipts and labels can prefill dates, notes, and purchase price when readable.',
+                    style: TextStyle(
+                      color: context.appColors.text,
+                      fontSize: 13,
+                      height: 1.35,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: () => _showUploadOptions(context),
+            icon: const Icon(Icons.add_photo_alternate_rounded),
+            label: Text(
+              attachments.isEmpty ? 'Add upload' : 'Add another upload',
+            ),
           ),
           if (attachments.isNotEmpty) ...[
             const SizedBox(height: 18),
+            Text(
+              'Selected',
+              style: Theme.of(
+                context,
+              ).textTheme.labelLarge?.copyWith(color: context.appColors.textMuted),
+            ),
+            const SizedBox(height: 10),
             ...attachments.map(
               (file) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -1318,16 +1425,81 @@ class _UploadStep extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: 20),
           ElevatedButton(onPressed: onContinue, child: const Text('Continue')),
-          TextButton(onPressed: onSkip, child: const Text('Skip for Now')),
-          TextButton.icon(
-            onPressed: onBack,
-            icon: const Icon(Icons.arrow_back_rounded),
-            label: const Text('Back'),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(onPressed: onSkip, child: const Text('Skip for now')),
+              const SizedBox(width: 6),
+              TextButton.icon(
+                onPressed: onBack,
+                icon: const Icon(Icons.arrow_back_rounded),
+                label: const Text('Back'),
+              ),
+            ],
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _showUploadOptions(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.appColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppRadius.lg),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: sheetContext.appColors.border,
+                    borderRadius: AppRadius.pillBorder,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _UploadOptionTile(
+                  icon: Icons.camera_alt_rounded,
+                  title: 'Take a Photo',
+                  subtitle: 'Use the camera for receipts, labels, or cards.',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onTakePhoto();
+                  },
+                ),
+                _UploadOptionTile(
+                  icon: Icons.image_rounded,
+                  title: 'Upload Image',
+                  subtitle: 'Choose an existing photo or screenshot.',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onUploadImage();
+                  },
+                ),
+                _UploadOptionTile(
+                  icon: Icons.upload_file_rounded,
+                  title: 'Upload File',
+                  subtitle: 'Attach a PDF or document from your device.',
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    onUploadFile();
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -1752,7 +1924,8 @@ class _CalendarTabState extends State<_CalendarTab> {
                   final dayItems = monthItems
                       .where((item) => item.date.day == dayNum)
                       .toList();
-                  final isToday = year == now.year &&
+                  final isToday =
+                      year == now.year &&
                       month == now.month &&
                       dayNum == now.day;
                   final hasUrgent = dayItems.any(
@@ -1832,7 +2005,7 @@ class _CalendarDayCell extends StatelessWidget {
         border: Border.all(
           color: itemCount > 0 && !isToday
               ? (hasUrgent ? StayOnTheme.errorRed : StayOnTheme.primaryGreen)
-                  .withValues(alpha: 0.28)
+                    .withValues(alpha: 0.28)
               : Colors.transparent,
         ),
       ),
@@ -1905,6 +2078,33 @@ class _AlertsTab extends StatelessWidget {
 
 // ── M3 Dashboard widgets ─────────────────────────────────────────────────────
 
+class _ThemeToggleButton extends StatelessWidget {
+  const _ThemeToggleButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final isDark = context.isDark;
+    return GestureDetector(
+      onTap: ThemeService.instance.toggle,
+      child: Container(
+        width: 38,
+        height: 38,
+        decoration: BoxDecoration(
+          color: colors.primarySoft,
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(color: colors.border),
+        ),
+        child: Icon(
+          isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+          color: colors.primary,
+          size: 18,
+        ),
+      ),
+    );
+  }
+}
+
 class _BellButton extends StatelessWidget {
   const _BellButton({required this.hasAlert});
 
@@ -1919,13 +2119,13 @@ class _BellButton extends StatelessWidget {
           width: 38,
           height: 38,
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.appColors.surface,
             borderRadius: BorderRadius.circular(19),
-            border: Border.all(color: AppColors.border),
+            border: Border.all(color: context.appColors.border),
           ),
-          child: const Icon(
+          child: Icon(
             Icons.notifications_outlined,
-            color: AppColors.text,
+            color: context.appColors.text,
             size: 18,
           ),
         ),
@@ -1937,9 +2137,9 @@ class _BellButton extends StatelessWidget {
               width: 8,
               height: 8,
               decoration: BoxDecoration(
-                color: AppColors.warn,
+                color: context.appColors.warn,
                 borderRadius: BorderRadius.circular(4),
-                border: Border.all(color: AppColors.surface, width: 2),
+                border: Border.all(color: context.appColors.surface, width: 2),
               ),
             ),
           ),
@@ -1968,7 +2168,7 @@ class _StatusOverviewCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
-        color: AppColors.primary,
+        color: context.appColors.primary,
         borderRadius: AppRadius.lgBorder,
         boxShadow: AppShadow.fab,
       ),
@@ -2043,9 +2243,9 @@ class _QuickStatTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.appColors.surface,
         borderRadius: AppRadius.mdBorder,
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: context.appColors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2062,17 +2262,84 @@ class _QuickStatTile extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             count.toString(),
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: AppColors.text,
+              color: context.appColors.text,
               height: 1,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             label,
-            style: const TextStyle(fontSize: 11.5, color: AppColors.textMuted),
+            style: TextStyle(fontSize: 11.5, color: context.appColors.textMuted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SpendingInsightTile extends StatelessWidget {
+  const _SpendingInsightTile({required this.totalSpent});
+
+  final double totalSpent;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSpend = totalSpent > 0;
+    final label = hasSpend
+        ? '₱${totalSpent.toStringAsFixed(2)}'
+        : 'No spend tracked yet';
+    final sub = hasSpend
+        ? 'Total across all tracked items'
+        : 'Add a purchase price when creating an item';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: context.appColors.surface,
+        borderRadius: AppRadius.mdBorder,
+        border: Border.all(color: context.appColors.border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: context.appColors.primarySoft,
+              borderRadius: AppRadius.iconTileBorder,
+            ),
+            child: Icon(
+              Icons.payments_rounded,
+              color: context.appColors.primary,
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: hasSpend
+                        ? context.appColors.primaryDark
+                        : context.appColors.textMuted,
+                  ),
+                ),
+                Text(
+                  sub,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: context.appColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -2090,17 +2357,17 @@ class _UpcomingItemRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = item.dashboardStatus;
     final urgencyColor = (status == 'Expired' || status == 'Due Soon')
-        ? AppColors.warn
-        : AppColors.blue;
+        ? context.appColors.warn
+        : context.appColors.blue;
 
     final days = item.daysAway;
     final subText = days < 0
         ? 'Expired ${days.abs()} days ago'
         : days == 0
-            ? 'Due today'
-            : days <= 7
-                ? 'Expires in $days days'
-                : 'Renewal in $days days';
+        ? 'Due today'
+        : days <= 7
+        ? 'Expires in $days days'
+        : 'Renewal in $days days';
 
     return InkWell(
       borderRadius: AppRadius.mdBorder,
@@ -2108,9 +2375,9 @@ class _UpcomingItemRow extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.appColors.surface,
           borderRadius: AppRadius.mdBorder,
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: context.appColors.border),
         ),
         child: Row(
           children: [
@@ -2120,12 +2387,12 @@ class _UpcomingItemRow extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                  color: AppCategoryColors.iconBg(item.category),
+                  color: context.appColors.categoryIconBg(item.category),
                   borderRadius: AppRadius.iconTileBorder,
                 ),
                 child: Icon(
                   item.categoryIcon,
-                  color: AppCategoryColors.iconColor(item.category),
+                  color: context.appColors.categoryIconColor(item.category),
                   size: 20,
                 ),
               ),
@@ -2137,10 +2404,10 @@ class _UpcomingItemRow extends StatelessWidget {
                 children: [
                   Text(
                     item.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.text,
+                      color: context.appColors.text,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -2157,9 +2424,9 @@ class _UpcomingItemRow extends StatelessWidget {
             ),
             Text(
               _shortDate(item.date),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11.5,
-                color: AppColors.textMuted,
+                color: context.appColors.textMuted,
               ),
             ),
           ],
@@ -2171,8 +2438,18 @@ class _UpcomingItemRow extends StatelessWidget {
 
 String _shortDate(DateTime date) {
   const months = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
   ];
   return '${months[date.month - 1]} ${date.day}';
 }
@@ -2201,15 +2478,25 @@ class _CenterFabBar extends StatelessWidget {
     return Container(
       height: 72,
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.border)),
+        color: context.appColors.surface,
+        border: Border(top: BorderSide(color: context.appColors.border)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _BottomNavItem(icon: Icons.home_rounded, label: 'Home', selected: tabIndex == 0, onTap: onHome),
-          _BottomNavItem(icon: Icons.calendar_month_rounded, label: 'Calendar', selected: tabIndex == 1, onTap: onCalendar),
+          _BottomNavItem(
+            icon: Icons.home_rounded,
+            label: 'Home',
+            selected: tabIndex == 0,
+            onTap: onHome,
+          ),
+          _BottomNavItem(
+            icon: Icons.calendar_month_rounded,
+            label: 'Calendar',
+            selected: tabIndex == 1,
+            onTap: onCalendar,
+          ),
           // Center FAB
           GestureDetector(
             onTap: onAdd,
@@ -2217,15 +2504,29 @@ class _CenterFabBar extends StatelessWidget {
               width: 54,
               height: 54,
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: context.appColors.primary,
                 shape: BoxShape.circle,
                 boxShadow: AppShadow.fab,
               ),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+              child: const Icon(
+                Icons.add_rounded,
+                color: Colors.white,
+                size: 28,
+              ),
             ),
           ),
-          _BottomNavItem(icon: Icons.notifications_rounded, label: 'Alerts', selected: tabIndex == 3, onTap: onAlerts),
-          _BottomNavItem(icon: Icons.family_restroom_rounded, label: 'Family', selected: tabIndex == 4, onTap: onFamily),
+          _BottomNavItem(
+            icon: Icons.notifications_rounded,
+            label: 'Alerts',
+            selected: tabIndex == 3,
+            onTap: onAlerts,
+          ),
+          _BottomNavItem(
+            icon: Icons.family_restroom_rounded,
+            label: 'Family',
+            selected: tabIndex == 4,
+            onTap: onFamily,
+          ),
         ],
       ),
     );
@@ -2247,7 +2548,7 @@ class _BottomNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.primary : AppColors.textMuted;
+    final color = selected ? context.appColors.primary : context.appColors.textMuted;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -2280,9 +2581,9 @@ class _LogoHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Logo(
-      variant: LogoVariant.wordmark,
-      size: compact ? 26.0 : 32.0,
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Logo(variant: LogoVariant.wordmark, size: compact ? 32.0 : 38.0),
     );
   }
 }
@@ -2469,27 +2770,73 @@ class _CategoryTile extends StatelessWidget {
   }
 }
 
-class _SmallActionButton extends StatelessWidget {
-  const _SmallActionButton({
+class _UploadOptionTile extends StatelessWidget {
+  const _UploadOptionTile({
     required this.icon,
-    required this.label,
-    required this.onPressed,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
   });
 
   final IconData icon;
-  final String label;
-  final VoidCallback onPressed;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ElevatedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 18),
-      label: Text(label),
-      style: ElevatedButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: InkWell(
+        borderRadius: AppRadius.mdBorder,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: context.appColors.bg,
+            borderRadius: AppRadius.mdBorder,
+            border: Border.all(color: context.appColors.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: context.appColors.primarySoft,
+                  borderRadius: AppRadius.iconTileBorder,
+                ),
+                child: Icon(icon, color: context.appColors.primary, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: context.appColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.appColors.textMuted,
+                        height: 1.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: context.appColors.primary),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -2562,19 +2909,21 @@ class _ItemCard extends StatelessWidget {
 // Maps a prototype category string to an AppIconName for the Hero tile.
 AppIconName _protoIconName(String category) {
   final l = category.toLowerCase();
-  if (l.contains('insurance') || l.contains('document') ||
-      l.contains('passport') || l.contains('license') ||
+  if (l.contains('insurance') ||
+      l.contains('document') ||
+      l.contains('passport') ||
+      l.contains('license') ||
       l.contains('warranty')) {
     return AppIconName.doc;
   }
-  if (l.contains('medicine') || l.contains('medical') ||
-      l.contains('health')) {
+  if (l.contains('medicine') || l.contains('medical') || l.contains('health')) {
     return AppIconName.pill;
   }
   if (l.contains('grocery') || l.contains('food')) {
     return AppIconName.cart;
   }
-  if (l.contains('subscription') || l.contains('digital') ||
+  if (l.contains('subscription') ||
+      l.contains('digital') ||
       l.contains('membership')) {
     return AppIconName.pie;
   }
@@ -2779,6 +3128,7 @@ class _PrototypeItem {
     required this.status,
     required this.extractedDetails,
     required this.createdAt,
+    this.price,
   });
 
   final String id;
@@ -2795,6 +3145,7 @@ class _PrototypeItem {
   final String status;
   final Map<String, String> extractedDetails;
   final DateTime createdAt;
+  final double? price;
 
   int get daysAway {
     final now = DateTime.now();
@@ -2825,7 +3176,7 @@ class _PrototypeItem {
     return windows.reduce((a, b) => a > b ? a : b);
   }
 
-  _PrototypeItem copyWith({String? status, DateTime? date}) {
+  _PrototypeItem copyWith({String? status, DateTime? date, double? price}) {
     return _PrototypeItem(
       id: id,
       name: name,
@@ -2841,6 +3192,7 @@ class _PrototypeItem {
       status: status ?? this.status,
       extractedDetails: extractedDetails,
       createdAt: createdAt,
+      price: price ?? this.price,
     );
   }
 }
@@ -2860,8 +3212,18 @@ class _PrototypeCategory {
 }
 
 const _monthNames = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 const _dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -2876,7 +3238,6 @@ const _wizardSteps = [
   'Save',
   'Action',
 ];
-
 
 const _reminderOptions = [
   'Same day',
@@ -3040,6 +3401,7 @@ _PrototypeItem _prototypeFromItem(
       if ((item.attachmentName ?? '').trim().isNotEmpty) item.attachmentName!,
     ],
     notes: item.notes ?? '',
+    price: item.price,
     status: status == itemStatusArchived ? 'Archived' : 'Active',
     extractedDetails: const {},
     createdAt: item.createdAt,
@@ -3088,6 +3450,7 @@ List<String> _extractionFieldsForCategory(String category) {
     return [
       'Item name',
       'Purchase date',
+      'Purchase price',
       'Expiry date',
       'Quantity',
       'Store name',
@@ -3101,6 +3464,7 @@ List<String> _extractionFieldsForCategory(String category) {
       'Batch number',
       'Dosage',
       'Purchase date',
+      'Purchase price',
       'Prescription attachment',
       'Notes',
     ];
@@ -3133,6 +3497,7 @@ List<String> _extractionFieldsForCategory(String category) {
       'Model',
       'Serial number',
       'Purchase date',
+      'Purchase price',
       'Warranty expiry date',
       'Receipt attachment',
       'Notes',
@@ -3165,6 +3530,7 @@ List<String> _extractionFieldsForCategory(String category) {
     return [
       'Item name',
       'Purchase date',
+      'Purchase price',
       'Maintenance date',
       'Warranty date',
       'Serial number optional',
@@ -3174,12 +3540,46 @@ List<String> _extractionFieldsForCategory(String category) {
   return [
     'Item name',
     'Important date',
+    'Purchase price',
     'Reminder date',
     'Notes',
     'Attachment',
   ];
 }
 
+bool _isAmountField(String fieldLower) {
+  return fieldLower.contains('price') ||
+      fieldLower.contains('amount') ||
+      fieldLower.contains('premium') ||
+      fieldLower.contains('total');
+}
+
+double? _extractPriceFromText(String text) {
+  final normalized = text.replaceAll(',', '');
+  final labeledAmount = RegExp(
+    r'(?:total|amount|premium|price|subtotal|paid)\s*[:\-]?\s*(?:₱|php|p)?\s*(\d+(?:\.\d{1,2})?)',
+    caseSensitive: false,
+  ).firstMatch(normalized);
+  final labeledValue = labeledAmount == null
+      ? null
+      : double.tryParse(labeledAmount.group(1)!);
+  if (labeledValue != null && labeledValue > 0) {
+    return labeledValue;
+  }
+
+  final currencyAmount = RegExp(
+    r'(?:₱|php|p)\s*(\d+(?:\.\d{1,2})?)',
+    caseSensitive: false,
+  ).firstMatch(normalized);
+  final currencyValue = currencyAmount == null
+      ? null
+      : double.tryParse(currencyAmount.group(1)!);
+  if (currencyValue != null && currencyValue > 0) {
+    return currencyValue;
+  }
+
+  return null;
+}
 
 String _dateLabelForCategory(String category) {
   final key = _categoryKey(category);

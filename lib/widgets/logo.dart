@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../theme/app_colors_ext.dart';
 
 enum LogoVariant { mark, wordmark }
 
@@ -6,11 +9,7 @@ enum LogoVariant { mark, wordmark }
 /// Both PNGs are 1536×1024 canvases with whitespace padding.
 /// We render the full canvas at the correct scale and clip to the content region.
 class Logo extends StatelessWidget {
-  const Logo({
-    super.key,
-    this.variant = LogoVariant.wordmark,
-    this.size = 32,
-  });
+  const Logo({super.key, this.variant = LogoVariant.wordmark, this.size = 32});
 
   final LogoVariant variant;
 
@@ -21,16 +20,19 @@ class Logo extends StatelessWidget {
   static const double _fillRatio = 0.40;
   // Canvas is 1536×1024 → aspect 1.5:1
   static const double _canvasAspect = 1536 / 1024;
+  // The full-canvas logo content spans ~75% of canvas width
+  static const double _contentWidthFraction = 0.75;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = context.isDark;
+
     // Scale the canvas so content appears at exactly [size] height.
     final canvasH = size / _fillRatio;
     final canvasW = canvasH * _canvasAspect;
 
     if (variant == LogoVariant.mark) {
       // Render full canvas, clip a [size × size] window centered on it.
-      // The mark is centered in the canvas, so this reveals it at full size.
       return SizedBox(
         width: size,
         height: size,
@@ -53,9 +55,33 @@ class Logo extends StatelessWidget {
       );
     }
 
-    // Wordmark: clip top/bottom whitespace only — let full canvas width show.
+    // Wordmark — dark mode: mark + "StayOn" text (no dark PNG asset needed)
+    if (isDark) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Logo(variant: LogoVariant.mark, size: size),
+          SizedBox(width: size * 0.3),
+          Text(
+            'StayOn',
+            style: GoogleFonts.nunito(
+              fontSize: size * 0.65,
+              fontWeight: FontWeight.w800,
+              color: context.appColors.text,
+              letterSpacing: -0.02 * size * 0.65,
+              height: 1.0,
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Wordmark light mode: full logo PNG (mascot + StayOn text)
+    // Content spans ~75% of canvas width → clip to that width
+    final wordmarkW = canvasW * _contentWidthFraction;
     return SizedBox(
-      width: canvasW,
+      width: wordmarkW,
       height: size,
       child: ClipRect(
         child: OverflowBox(
