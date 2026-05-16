@@ -10,6 +10,7 @@ import '../repositories/item_repository.dart';
 import '../services/attachment_service.dart';
 import '../services/notification_service.dart';
 import '../services/ocr_service.dart';
+import '../services/plan_service.dart';
 import '../services/theme_service.dart';
 import '../theme/app_colors_ext.dart';
 import '../theme/stayon_theme.dart';
@@ -19,6 +20,7 @@ import '../widgets/app_icon.dart';
 import '../widgets/logo.dart';
 import 'family_screen.dart';
 import 'item_detail_screen.dart';
+import 'items_list_screen.dart';
 
 const Map<String, List<String>> categoryActions = {
   'grocery': ['Consumed', 'Restocked', 'Discarded'],
@@ -48,7 +50,7 @@ const _terminalActionStatuses = {
   'Mark Complete',
 };
 
-const int _homeDueSoonDays = 7;
+const int _homeDueSoonDays = 30;
 const int _homePreviewItemLimit = 5;
 
 class HomeScreen extends StatefulWidget {
@@ -382,6 +384,19 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _saveItem() async {
     final isEditing = _isEditing;
+    if (!isEditing) {
+      final activeItems = await _itemRepository.getActiveItems();
+      if (!PlanService.instance.canAddItem(activeItems.length)) {
+        if (!mounted) return;
+        await showModalBottomSheet<void>(
+          context: context,
+          backgroundColor: Colors.transparent,
+          isScrollControlled: true,
+          builder: (_) => _UpgradePromptSheet(),
+        );
+        return;
+      }
+    }
     final item = _buildDraftItem(status: 'Active');
     final savedItem = _stayOnItemFromPrototype(item);
     if (isEditing) {
@@ -602,6 +617,15 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
+  void _openItemsList(String filter) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ItemsListScreen(initialFilter: filter),
+      ),
+    );
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(
       context,
@@ -623,6 +647,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onRefresh: _loadRepositoryData,
               onAddItem: _startAddFlow,
               onOpenItem: _openItem,
+              onOpenList: _openItemsList,
             ),
             _CalendarTab(items: _items, onOpenItem: _openItem),
             _WizardTab(
@@ -714,6 +739,7 @@ class _HomeTab extends StatelessWidget {
     required this.onRefresh,
     required this.onAddItem,
     required this.onOpenItem,
+    required this.onOpenList,
   });
 
   final List<_PrototypeItem> items;
@@ -723,6 +749,7 @@ class _HomeTab extends StatelessWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onAddItem;
   final ValueChanged<_PrototypeItem> onOpenItem;
+  final ValueChanged<String> onOpenList;
 
   @override
   Widget build(BuildContext context) {
@@ -819,6 +846,7 @@ class _HomeTab extends StatelessWidget {
                   icon: Icons.hourglass_top_rounded,
                   color: context.appColors.warn,
                   bgColor: context.appColors.accentSoft,
+                  onTap: () => onOpenList('due-soon'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -829,6 +857,7 @@ class _HomeTab extends StatelessWidget {
                   icon: Icons.calendar_today_rounded,
                   color: context.appColors.blue,
                   bgColor: context.appColors.blueSoft,
+                  onTap: () => onOpenList('upcoming'),
                 ),
               ),
             ],
@@ -848,19 +877,17 @@ class _HomeTab extends StatelessWidget {
                 'Upcoming expiries',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: context.appColors.primarySoft,
-                  borderRadius: AppRadius.pillBorder,
+              TextButton(
+                onPressed: () => onOpenList('all'),
+                style: TextButton.styleFrom(
+                  foregroundColor: context.appColors.primary,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                child: Text(
-                  '${displayItems.length} shown',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.appColors.primary,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: const Text(
+                  'See all',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -2230,6 +2257,7 @@ class _QuickStatTile extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.bgColor,
+    this.onTap,
   });
 
   final String label;
@@ -2237,13 +2265,19 @@ class _QuickStatTile extends StatelessWidget {
   final IconData icon;
   final Color color;
   final Color bgColor;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return Material(
+      color: context.appColors.surface,
+      borderRadius: AppRadius.mdBorder,
+      child: InkWell(
+        borderRadius: AppRadius.mdBorder,
+        onTap: onTap,
+        child: Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: context.appColors.surface,
         borderRadius: AppRadius.mdBorder,
         border: Border.all(color: context.appColors.border),
       ),
@@ -2275,6 +2309,8 @@ class _QuickStatTile extends StatelessWidget {
             style: TextStyle(fontSize: 11.5, color: context.appColors.textMuted),
           ),
         ],
+      ),
+        ),
       ),
     );
   }
@@ -3632,6 +3668,76 @@ BoxDecoration _softDecoration() {
     border: Border.all(color: StayOnTheme.textMain.withValues(alpha: 0.05)),
     boxShadow: _softShadow,
   );
+}
+
+class _UpgradePromptSheet extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 40),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 20),
+              decoration: BoxDecoration(
+                color: colors.border,
+                borderRadius: AppRadius.pillBorder,
+              ),
+            ),
+          ),
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: colors.primarySoft,
+              borderRadius: AppRadius.iconTileBorder,
+            ),
+            child: Icon(Icons.lock_outline_rounded, color: colors.primary, size: 28),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Unlock unlimited tracking',
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: colors.text,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'You\'ve reached the ${PlanService.freeItemLimit}-item limit on the free plan. Upgrade to add unlimited items, advanced reminders, smart scan, and more family tools.',
+            style: TextStyle(fontSize: 14, color: colors.textMuted, height: 1.5),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Premium upgrade coming soon!')),
+              );
+            },
+            child: const Text('Upgrade'),
+          ),
+          const SizedBox(height: 10),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('Maybe later', style: TextStyle(color: colors.textMuted)),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 const _softShadow = [

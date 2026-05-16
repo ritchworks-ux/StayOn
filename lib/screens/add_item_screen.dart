@@ -12,7 +12,7 @@ import '../repositories/attachment_repository.dart';
 import '../repositories/category_repository.dart';
 import '../repositories/family_repository.dart';
 import '../repositories/item_repository.dart';
-import '../theme/stayon_theme.dart';
+import '../theme/app_colors_ext.dart';
 
 class AddItemScreen extends StatefulWidget {
   const AddItemScreen({super.key});
@@ -342,7 +342,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   width: 38,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: StayOnTheme.textMain.withValues(alpha: 0.14),
+                    color: context.appColors.border,
                     borderRadius: BorderRadius.circular(99),
                   ),
                 ),
@@ -775,6 +775,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final selectedTemplate = _selectedTemplate;
     final selectedCategory = _safeSelectedCategory;
     final selectedReminders = _safeSelectedReminders;
@@ -793,7 +794,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                   Text(
                     selectedTemplate.helperText,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: StayOnTheme.textMain.withValues(alpha: 0.72),
+                      color: colors.textMuted,
                       height: 1.4,
                     ),
                   ),
@@ -888,10 +889,8 @@ class _AddItemScreenState extends State<AddItemScreen> {
                                 style: Theme.of(context).textTheme.bodyLarge
                                     ?.copyWith(
                                       color: _expiryDate == null
-                                          ? StayOnTheme.textMain.withValues(
-                                              alpha: 0.58,
-                                            )
-                                          : StayOnTheme.textMain,
+                                          ? colors.textMuted
+                                          : colors.text,
                                     ),
                               ),
                             ),
@@ -946,9 +945,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                             selectedTemplate.attachmentHelperText,
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(
-                                  color: StayOnTheme.textMain.withValues(
-                                    alpha: 0.68,
-                                  ),
+                                  color: colors.textMuted,
                                   height: 1.4,
                                 ),
                           ),
@@ -957,7 +954,7 @@ class _AddItemScreenState extends State<AddItemScreen> {
                             'Please review scanned details before saving.',
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(
-                                  color: StayOnTheme.primaryGreen,
+                                  color: colors.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
@@ -988,10 +985,8 @@ class _AddItemScreenState extends State<AddItemScreen> {
                                   : 'Extract Details',
                             ),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: StayOnTheme.primaryGreen,
-                              side: const BorderSide(
-                                color: StayOnTheme.primaryGreen,
-                              ),
+                              foregroundColor: colors.primary,
+                              side: BorderSide(color: colors.primary),
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(18),
@@ -1116,6 +1111,7 @@ class _ReminderSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return InputDecorator(
       decoration: const InputDecoration(
         labelText: 'Reminder',
@@ -1129,7 +1125,7 @@ class _ReminderSelector extends StatelessWidget {
                 ? '1 reminder selected'
                 : '${selectedReminders.length} reminders selected',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: StayOnTheme.textMain.withValues(alpha: 0.62),
+              color: colors.textMuted,
             ),
           ),
           const SizedBox(height: 10),
@@ -1141,8 +1137,8 @@ class _ReminderSelector extends StatelessWidget {
               return FilterChip(
                 label: Text(reminder),
                 selected: isSelected,
-                selectedColor: StayOnTheme.primaryGreen.withValues(alpha: 0.2),
-                checkmarkColor: StayOnTheme.primaryGreen,
+                selectedColor: colors.primary.withValues(alpha: 0.2),
+                checkmarkColor: colors.primary,
                 onSelected: (selected) => onChanged(reminder, selected),
               );
             }).toList(),
@@ -1251,6 +1247,7 @@ class _AttachmentOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: InkWell(
@@ -1259,11 +1256,9 @@ class _AttachmentOptionTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: StayOnTheme.backgroundLight,
+            color: colors.bg,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: StayOnTheme.textMain.withValues(alpha: 0.08),
-            ),
+            border: Border.all(color: colors.border),
           ),
           child: Row(
             children: [
@@ -1271,10 +1266,10 @@ class _AttachmentOptionTile extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: StayOnTheme.primaryGreen.withValues(alpha: 0.12),
+                  color: colors.primarySoft,
                   borderRadius: BorderRadius.circular(14),
                 ),
-                child: Icon(icon, color: StayOnTheme.primaryGreen),
+                child: Icon(icon, color: colors.primary),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1291,17 +1286,14 @@ class _AttachmentOptionTile extends StatelessWidget {
                     Text(
                       subtitle,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: StayOnTheme.textMain.withValues(alpha: 0.62),
+                        color: colors.textMuted,
                         height: 1.3,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: StayOnTheme.primaryGreen,
-              ),
+              Icon(Icons.chevron_right_rounded, color: colors.primary),
             ],
           ),
         ),
@@ -1321,14 +1313,13 @@ class _AttachmentPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: StayOnTheme.accentYellow.withValues(alpha: 0.18),
+        color: colors.accentSoft,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: StayOnTheme.accentYellow.withValues(alpha: 0.46),
-        ),
+        border: Border.all(color: colors.accent.withValues(alpha: 0.46)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1337,13 +1328,10 @@ class _AttachmentPreviewCard extends StatelessWidget {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: colors.surface,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(
-              Icons.description_rounded,
-              color: StayOnTheme.primaryGreen,
-            ),
+            child: Icon(Icons.description_rounded, color: colors.primary),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -1360,7 +1348,7 @@ class _AttachmentPreviewCard extends StatelessWidget {
                 Text(
                   attachment.type,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: StayOnTheme.textMain.withValues(alpha: 0.68),
+                    color: colors.textMuted,
                   ),
                 ),
               ],
@@ -1370,7 +1358,7 @@ class _AttachmentPreviewCard extends StatelessWidget {
             onPressed: onRemove,
             tooltip: 'Remove attachment',
             icon: const Icon(Icons.close_rounded),
-            color: StayOnTheme.textMain.withValues(alpha: 0.7),
+            color: colors.textMuted,
           ),
         ],
       ),
@@ -1403,14 +1391,13 @@ class _SuggestionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: StayOnTheme.primaryGreen.withValues(alpha: 0.1),
+        color: colors.primarySoft,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: StayOnTheme.primaryGreen.withValues(alpha: 0.24),
-        ),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.24)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1429,7 +1416,7 @@ class _SuggestionCard extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: StayOnTheme.accentYellow.withValues(alpha: 0.65),
+                  color: colors.accent.withValues(alpha: 0.65),
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
@@ -1468,7 +1455,7 @@ class _SuggestionCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.78),
+              color: colors.surface,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Column(
@@ -1486,7 +1473,7 @@ class _SuggestionCard extends StatelessWidget {
                   maxLines: 6,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: StayOnTheme.textMain.withValues(alpha: 0.72),
+                    color: colors.textMuted,
                     height: 1.35,
                   ),
                 ),

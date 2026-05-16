@@ -9,13 +9,16 @@ class FamilyMember {
     String? avatarEmoji,
     String? colorHex,
     DateTime? updatedAt,
+    this.email,
+    String? inviteStatus,
   }) : role = role ?? _roleFromRelationship(relationship),
        avatarColor = avatarColor ?? colorHex ?? '#6DBF7B',
        createdAt = createdAt ?? updatedAt ?? DateTime(1970),
        relationship = relationship ?? role ?? 'viewer',
        avatarEmoji = avatarEmoji ?? '🙂',
        colorHex = colorHex ?? avatarColor ?? '#6DBF7B',
-       updatedAt = updatedAt ?? createdAt ?? DateTime(1970);
+       updatedAt = updatedAt ?? createdAt ?? DateTime(1970),
+       inviteStatus = inviteStatus ?? 'active';
 
   final String id;
   final String name;
@@ -27,6 +30,8 @@ class FamilyMember {
   final String avatarEmoji;
   final String colorHex;
   final DateTime updatedAt;
+  final String? email;
+  final String inviteStatus;
 
   Map<String, Object?> toMap() {
     return {
@@ -35,6 +40,8 @@ class FamilyMember {
       'role': role,
       'avatarColor': avatarColor,
       'createdAt': createdAt.toIso8601String(),
+      'email': email,
+      'inviteStatus': inviteStatus,
     };
   }
 
@@ -46,6 +53,8 @@ class FamilyMember {
       role: map['role'] as String? ?? 'viewer',
       avatarColor: map['avatarColor'] as String? ?? '#6DBF7B',
       createdAt: _optionalDateTime(map['createdAt']) ?? now,
+      email: map['email'] as String?,
+      inviteStatus: map['inviteStatus'] as String? ?? 'active',
     );
   }
 
@@ -75,6 +84,8 @@ class FamilyMember {
       avatarEmoji: json['avatarEmoji'] as String?,
       colorHex: json['colorHex'] as String?,
       updatedAt: _optionalDateTime(json['updatedAt']) ?? now,
+      email: json['email'] as String?,
+      inviteStatus: json['inviteStatus'] as String?,
     );
   }
 
@@ -88,6 +99,8 @@ class FamilyMember {
     String? avatarEmoji,
     String? colorHex,
     DateTime? updatedAt,
+    String? email,
+    String? inviteStatus,
   }) {
     return FamilyMember(
       id: id ?? this.id,
@@ -99,6 +112,8 @@ class FamilyMember {
       avatarEmoji: avatarEmoji ?? this.avatarEmoji,
       colorHex: colorHex ?? this.colorHex,
       updatedAt: updatedAt ?? this.updatedAt,
+      email: email ?? this.email,
+      inviteStatus: inviteStatus ?? this.inviteStatus,
     );
   }
 

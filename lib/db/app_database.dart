@@ -48,6 +48,14 @@ class AppDatabase {
             'ALTER TABLE items ADD COLUMN price REAL',
           );
         }
+        if (oldVersion < 3) {
+          await db.execute(
+            'ALTER TABLE family_members ADD COLUMN email TEXT',
+          );
+          await db.execute(
+            "ALTER TABLE family_members ADD COLUMN inviteStatus TEXT DEFAULT 'active'",
+          );
+        }
       },
       onOpen: (db) async {
         await _createSchema(db);

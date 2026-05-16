@@ -1,7 +1,7 @@
 class DatabaseSchema {
   DatabaseSchema._();
 
-  static const int version = 2;
+  static const int version = 3;
   static const String databaseName = 'stayon.db';
 
   static const List<String> createStatements = [
@@ -20,7 +20,9 @@ class DatabaseSchema {
       name TEXT NOT NULL,
       role TEXT NOT NULL,
       avatarColor TEXT NOT NULL,
-      createdAt TEXT NOT NULL
+      createdAt TEXT NOT NULL,
+      email TEXT,
+      inviteStatus TEXT DEFAULT 'active'
     )
     ''',
     '''

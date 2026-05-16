@@ -6,7 +6,7 @@ import '../models/stayon_item.dart';
 import '../repositories/family_repository.dart';
 import '../repositories/item_repository.dart';
 import '../services/notification_service.dart';
-import '../theme/stayon_theme.dart';
+import '../theme/app_colors_ext.dart';
 import '../utils/item_status.dart';
 import '../utils/reminder_utils.dart';
 import 'item_detail_screen.dart';
@@ -161,6 +161,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final filteredItems = _filteredItems;
 
     return Scaffold(
@@ -172,7 +173,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
             Text(
               'Stay ahead of important dates.',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: StayOnTheme.textMain.withValues(alpha: 0.72),
+                color: colors.textMuted,
                 height: 1.4,
               ),
             ),
@@ -187,9 +188,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
                     child: ChoiceChip(
                       label: Text(filter.label),
                       selected: isSelected,
-                      selectedColor: StayOnTheme.primaryGreen.withValues(
-                        alpha: 0.22,
-                      ),
+                      selectedColor: colors.primary.withValues(alpha: 0.22),
                       onSelected: (_) {
                         setState(() {
                           _filter = filter;
@@ -226,7 +225,7 @@ class _AlertsScreenState extends State<AlertsScreen> {
                     'No ${_filter.label.toLowerCase()} alerts right now.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: StayOnTheme.textMain.withValues(alpha: 0.68),
+                      color: colors.textMuted,
                     ),
                   ),
                 ),
@@ -262,6 +261,7 @@ class _FamilyFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final filters = ['All', 'Unassigned', ...familyMembers.map((m) => m.id)];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -276,7 +276,7 @@ class _FamilyFilterChips extends StatelessWidget {
             child: ChoiceChip(
               label: Text(label),
               selected: selected,
-              selectedColor: StayOnTheme.primaryGreen.withValues(alpha: 0.2),
+              selectedColor: colors.primary.withValues(alpha: 0.2),
               onSelected: (_) => onSelected(filter),
             ),
           );
@@ -293,9 +293,10 @@ class _AlertCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final template = CategoryTemplates.forName(item.category);
     final status = statusForItem(item);
-    final statusColor = _statusColor(status);
+    final statusColor = _statusColor(status, colors);
     final dateLabel = item.dateLabel ?? template.dateFieldLabel;
     final reminderDate = reminderDateForItem(item);
     final reminderSummary = reminderSummaryForItem(item);
@@ -330,14 +331,14 @@ class _AlertCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _StatusPill(label: status.label, color: statusColor),
+                      _StatusPill(status: status, color: statusColor),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Text(
                     '${template.name} • $dateLabel ${formatStayOnDate(item.expiryDate)}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: StayOnTheme.textMain.withValues(alpha: 0.72),
+                      color: colors.textMuted,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -346,17 +347,17 @@ class _AlertCard extends StatelessWidget {
                     'Reminder: $reminderSummary'
                     '${reminderDate == null ? '' : ' • ${formatStayOnDate(reminderDate)}'}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: StayOnTheme.textMain.withValues(alpha: 0.62),
+                      color: colors.textMuted,
                     ),
                   ),
                   if (item.attachmentName != null) ...[
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.attach_file_rounded,
                           size: 16,
-                          color: StayOnTheme.primaryGreen,
+                          color: colors.primary,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
@@ -366,7 +367,7 @@ class _AlertCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(
-                                  color: StayOnTheme.primaryGreen,
+                                  color: colors.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
@@ -383,33 +384,38 @@ class _AlertCard extends StatelessWidget {
     );
   }
 
-  Color _statusColor(StayOnItemStatus status) {
+  Color _statusColor(StayOnItemStatus status, AppColorSet colors) {
     switch (status) {
       case StayOnItemStatus.done:
-        return Colors.grey.shade600;
+      case StayOnItemStatus.archived:
+        return colors.textMuted;
       case StayOnItemStatus.overdue:
-        return StayOnTheme.errorRed;
+        return const Color(0xFFD14545);
       case StayOnItemStatus.today:
       case StayOnItemStatus.dueSoon:
-        return StayOnTheme.accentYellow;
+        return colors.warn;
       case StayOnItemStatus.upcoming:
-        return StayOnTheme.secondaryBlue;
-      case StayOnItemStatus.archived:
-        return Colors.grey.shade500;
+        return colors.blue;
       case StayOnItemStatus.active:
-        return StayOnTheme.primaryGreen;
+        return colors.primary;
     }
   }
 }
 
 class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, required this.color});
+  const _StatusPill({required this.status, required this.color});
 
-  final String label;
+  final StayOnItemStatus status;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    // For warn (amber) pills use dark text for contrast
+    final isWarn = status == StayOnItemStatus.dueSoon ||
+        status == StayOnItemStatus.today;
+    final textColor = isWarn ? colors.text : color;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
@@ -417,11 +423,9 @@ class _StatusPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        label,
+        status.label,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: color == StayOnTheme.accentYellow
-              ? StayOnTheme.textMain
-              : color,
+          color: textColor,
           fontSize: 12,
           fontWeight: FontWeight.w800,
         ),

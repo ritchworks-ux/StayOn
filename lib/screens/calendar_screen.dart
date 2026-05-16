@@ -6,7 +6,7 @@ import '../models/stayon_item.dart';
 import '../repositories/family_repository.dart';
 import '../repositories/item_repository.dart';
 import '../services/notification_service.dart';
-import '../theme/stayon_theme.dart';
+import '../theme/app_colors_ext.dart';
 import '../utils/item_status.dart';
 import '../utils/reminder_utils.dart';
 import 'item_detail_screen.dart';
@@ -160,6 +160,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final selectedItems = _itemsForDate(_selectedDate);
     final visibleItems = _visibleItems;
 
@@ -172,7 +173,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             Text(
               'See what is coming up.',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: StayOnTheme.textMain.withValues(alpha: 0.72),
+                color: colors.textMuted,
                 height: 1.4,
               ),
             ),
@@ -214,12 +215,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    const _WeekdayHeader(),
+                    _WeekdayHeader(colors: colors),
                     const SizedBox(height: 8),
                     _CalendarGrid(
                       focusedMonth: _focusedMonth,
                       selectedDate: _selectedDate,
                       items: visibleItems,
+                      colors: colors,
                       onSelectDate: (date) {
                         setState(() {
                           _selectedDate = date;
@@ -251,7 +253,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     'No items on this date.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                      color: StayOnTheme.textMain.withValues(alpha: 0.68),
+                      color: colors.textMuted,
                     ),
                   ),
                 ),
@@ -306,6 +308,7 @@ class _FamilyFilterChips extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final filters = ['All', 'Unassigned', ...familyMembers.map((m) => m.id)];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -320,7 +323,7 @@ class _FamilyFilterChips extends StatelessWidget {
             child: ChoiceChip(
               label: Text(label),
               selected: selected,
-              selectedColor: StayOnTheme.primaryGreen.withValues(alpha: 0.2),
+              selectedColor: colors.primary.withValues(alpha: 0.2),
               onSelected: (_) => onSelected(filter),
             ),
           );
@@ -331,7 +334,9 @@ class _FamilyFilterChips extends StatelessWidget {
 }
 
 class _WeekdayHeader extends StatelessWidget {
-  const _WeekdayHeader();
+  const _WeekdayHeader({required this.colors});
+
+  final AppColorSet colors;
 
   @override
   Widget build(BuildContext context) {
@@ -344,7 +349,7 @@ class _WeekdayHeader extends StatelessWidget {
                 weekday,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: StayOnTheme.textMain.withValues(alpha: 0.58),
+                  color: colors.textMuted,
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -360,12 +365,14 @@ class _CalendarGrid extends StatelessWidget {
     required this.focusedMonth,
     required this.selectedDate,
     required this.items,
+    required this.colors,
     required this.onSelectDate,
   });
 
   final DateTime focusedMonth;
   final DateTime selectedDate;
   final List<StayOnItem> items;
+  final AppColorSet colors;
   final ValueChanged<DateTime> onSelectDate;
 
   @override
@@ -407,15 +414,15 @@ class _CalendarGrid extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               color: isSelected
-                  ? StayOnTheme.primaryGreen.withValues(alpha: 0.16)
+                  ? colors.primary.withValues(alpha: 0.16)
                   : isToday
-                  ? StayOnTheme.accentYellow.withValues(alpha: 0.2)
-                  : Colors.white,
+                  ? colors.warn.withValues(alpha: 0.2)
+                  : colors.surfaceAlt,
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isSelected
-                    ? StayOnTheme.primaryGreen
-                    : StayOnTheme.textMain.withValues(alpha: 0.08),
+                    ? colors.primary
+                    : colors.border,
               ),
             ),
             child: Column(
@@ -425,9 +432,7 @@ class _CalendarGrid extends StatelessWidget {
                   day.toString(),
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w800,
-                    color: isSelected
-                        ? StayOnTheme.primaryGreen
-                        : StayOnTheme.textMain,
+                    color: isSelected ? colors.primary : colors.text,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -481,10 +486,11 @@ class _CalendarItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final template = CategoryTemplates.forName(item.category);
     final dateLabel = item.dateLabel ?? template.dateFieldLabel;
     final status = statusForItem(item);
-    final statusColor = _statusColor(status);
+    final statusColor = _statusColor(status, colors);
 
     return Card(
       child: Padding(
@@ -516,14 +522,14 @@ class _CalendarItemCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _StatusPill(label: status.label, color: statusColor),
+                      _StatusPill(status: status, color: statusColor),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Text(
                     '${template.name} • $dateLabel ${formatStayOnDate(item.expiryDate)}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: StayOnTheme.textMain.withValues(alpha: 0.72),
+                      color: colors.textMuted,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -531,17 +537,17 @@ class _CalendarItemCard extends StatelessWidget {
                   Text(
                     'Reminder: ${reminderSummaryForItem(item)}',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: StayOnTheme.textMain.withValues(alpha: 0.62),
+                      color: colors.textMuted,
                     ),
                   ),
                   if (item.attachmentName != null) ...[
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.attach_file_rounded,
                           size: 16,
-                          color: StayOnTheme.primaryGreen,
+                          color: colors.primary,
                         ),
                         const SizedBox(width: 4),
                         Expanded(
@@ -551,7 +557,7 @@ class _CalendarItemCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.bodyMedium
                                 ?.copyWith(
-                                  color: StayOnTheme.primaryGreen,
+                                  color: colors.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
                           ),
@@ -568,33 +574,37 @@ class _CalendarItemCard extends StatelessWidget {
     );
   }
 
-  Color _statusColor(StayOnItemStatus status) {
+  Color _statusColor(StayOnItemStatus status, AppColorSet colors) {
     switch (status) {
       case StayOnItemStatus.done:
-        return Colors.grey.shade600;
+      case StayOnItemStatus.archived:
+        return colors.textMuted;
       case StayOnItemStatus.overdue:
-        return StayOnTheme.errorRed;
+        return const Color(0xFFD14545);
       case StayOnItemStatus.today:
       case StayOnItemStatus.dueSoon:
-        return StayOnTheme.accentYellow;
+        return colors.warn;
       case StayOnItemStatus.upcoming:
-        return StayOnTheme.secondaryBlue;
-      case StayOnItemStatus.archived:
-        return Colors.grey.shade500;
+        return colors.blue;
       case StayOnItemStatus.active:
-        return StayOnTheme.primaryGreen;
+        return colors.primary;
     }
   }
 }
 
 class _StatusPill extends StatelessWidget {
-  const _StatusPill({required this.label, required this.color});
+  const _StatusPill({required this.status, required this.color});
 
-  final String label;
+  final StayOnItemStatus status;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
+    final isWarn = status == StayOnItemStatus.dueSoon ||
+        status == StayOnItemStatus.today;
+    final textColor = isWarn ? colors.text : color;
+
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(
@@ -602,11 +612,9 @@ class _StatusPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        label,
+        status.label,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: color == StayOnTheme.accentYellow
-              ? StayOnTheme.textMain
-              : color,
+          color: textColor,
           fontSize: 12,
           fontWeight: FontWeight.w800,
         ),

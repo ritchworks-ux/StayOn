@@ -4,8 +4,10 @@ import '../models/family_member.dart';
 import '../models/stayon_item.dart';
 import '../repositories/family_repository.dart';
 import '../repositories/item_repository.dart';
-import '../theme/stayon_theme.dart';
+import '../theme/app_colors_ext.dart';
+import '../theme/tokens.dart';
 import '../utils/item_status.dart';
+import 'items_list_screen.dart';
 
 class FamilyScreen extends StatefulWidget {
   const FamilyScreen({super.key});
@@ -52,33 +54,42 @@ class _FamilyScreenState extends State<FamilyScreen> {
     }
   }
 
-  Future<void> _openMemberSheet({FamilyMember? member}) async {
-    final updatedMember = await showModalBottomSheet<FamilyMember>(
+  Future<void> _openInviteSheet() async {
+    final newMember = await showModalBottomSheet<FamilyMember>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _FamilyMemberSheet(member: member),
+      builder: (context) => const _InviteSheet(),
     );
+    if (newMember == null) return;
+    setState(() => _members.add(newMember));
+    await _familyRepository.createFamilyMember(newMember);
 
-    if (updatedMember == null) {
-      return;
-    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          newMember.inviteStatus == 'pending'
+              ? 'Invite sent to ${newMember.email ?? newMember.name}. They\'ll need a StayOn account to accept.'
+              : '${newMember.name} added.',
+        ),
+      ),
+    );
+  }
 
+  Future<void> _openEditSheet(FamilyMember member) async {
+    final updated = await showModalBottomSheet<FamilyMember>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _EditSheet(member: member),
+    );
+    if (updated == null) return;
     setState(() {
-      final index = _members.indexWhere(
-        (member) => member.id == updatedMember.id,
-      );
-      if (index == -1) {
-        _members.add(updatedMember);
-      } else {
-        _members[index] = updatedMember;
-      }
+      final idx = _members.indexWhere((m) => m.id == updated.id);
+      if (idx != -1) _members[idx] = updated;
     });
-    if (member == null) {
-      await _familyRepository.createFamilyMember(updatedMember);
-    } else {
-      await _familyRepository.updateFamilyMember(updatedMember);
-    }
+    await _familyRepository.updateFamilyMember(updated);
   }
 
   Future<void> _confirmDelete(FamilyMember member) async {
@@ -107,16 +118,14 @@ class _FamilyScreenState extends State<FamilyScreen> {
       },
     );
 
-    if (shouldDelete != true) {
-      return;
-    }
+    if (shouldDelete != true) return;
 
     setState(() {
-      _members.removeWhere((savedMember) => savedMember.id == member.id);
-      for (var index = 0; index < _items.length; index += 1) {
-        final item = _items[index];
+      _members.removeWhere((m) => m.id == member.id);
+      for (var i = 0; i < _items.length; i++) {
+        final item = _items[i];
         if (item.assignedToId == member.id) {
-          _items[index] = item.copyWith(
+          _items[i] = item.copyWith(
             assignedTo: '',
             assignedToId: '',
             assignedToName: '',
@@ -142,8 +151,21 @@ class _FamilyScreenState extends State<FamilyScreen> {
     }).toList();
   }
 
+  void _openMemberItems(FamilyMember member) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ItemsListScreen(
+          personFilter: member.id,
+          personName: member.name,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Scaffold(
       appBar: AppBar(title: const Text('Family')),
       body: SafeArea(
@@ -153,39 +175,30 @@ class _FamilyScreenState extends State<FamilyScreen> {
             Text(
               'Assign items and keep everyone organized.',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: StayOnTheme.textMain.withValues(alpha: 0.72),
+                color: colors.textMuted,
                 height: 1.4,
               ),
             ),
-            const SizedBox(height: 18),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 52,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        color: StayOnTheme.accentYellow.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: const Icon(
-                        Icons.family_restroom_rounded,
-                        color: StayOnTheme.textMain,
-                      ),
+            const SizedBox(height: 12),
+            // Account notice banner
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: colors.primarySoft,
+                borderRadius: AppRadius.mdBorder,
+                border: Border.all(color: colors.primary.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline_rounded, size: 16, color: colors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Family sharing requires each member to have a StayOn account.',
+                      style: TextStyle(fontSize: 12, color: colors.primary, height: 1.4),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Text(
-                        'Keep household reminders organized by person.',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.bodyLarge?.copyWith(height: 1.35),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 18),
@@ -196,6 +209,8 @@ class _FamilyScreenState extends State<FamilyScreen> {
                   child: Center(child: CircularProgressIndicator()),
                 ),
               )
+            else if (_members.isEmpty)
+              _EmptyState(onInvite: _openInviteSheet)
             else
               ..._members.map((member) {
                 final assignedItems = _assignedItems(member);
@@ -212,16 +227,17 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     member: member,
                     assignedCount: assignedItems.length,
                     attentionCount: attentionCount,
-                    onEdit: () => _openMemberSheet(member: member),
+                    onTap: () => _openMemberItems(member),
+                    onEdit: () => _openEditSheet(member),
                     onDelete: () => _confirmDelete(member),
                   ),
                 );
               }),
             const SizedBox(height: 10),
             ElevatedButton.icon(
-              onPressed: () => _openMemberSheet(),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Add Family Member'),
+              onPressed: _openInviteSheet,
+              icon: const Icon(Icons.person_add_rounded),
+              label: const Text('Invite Family Member'),
             ),
           ],
         ),
@@ -230,11 +246,55 @@ class _FamilyScreenState extends State<FamilyScreen> {
   }
 }
 
+// ── Empty State ────────────────────────────────────────────────────────────────
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.onInvite});
+  final VoidCallback onInvite;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Column(
+        children: [
+          Icon(Icons.group_outlined, size: 56, color: colors.textMuted),
+          const SizedBox(height: 16),
+          Text(
+            'No family members yet',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: colors.text,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Invite someone to share and assign items together.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, color: colors.textMuted),
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton.icon(
+            onPressed: onInvite,
+            icon: const Icon(Icons.person_add_rounded),
+            label: const Text('Invite family member'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ── Member Card ────────────────────────────────────────────────────────────────
+
 class _FamilyMemberCard extends StatelessWidget {
   const _FamilyMemberCard({
     required this.member,
     required this.assignedCount,
     required this.attentionCount,
+    required this.onTap,
     required this.onEdit,
     required this.onDelete,
   });
@@ -242,98 +302,299 @@ class _FamilyMemberCard extends StatelessWidget {
   final FamilyMember member;
   final int assignedCount;
   final int attentionCount;
+  final VoidCallback onTap;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     final color = _colorFromHex(member.colorHex);
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Text(
-                member.avatarEmoji,
-                style: const TextStyle(fontSize: 24),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    member.name,
-                    style: Theme.of(context).textTheme.titleMedium,
+    return Material(
+      color: colors.surface,
+      borderRadius: AppRadius.mdBorder,
+      child: InkWell(
+        borderRadius: AppRadius.mdBorder,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 72),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.mdBorder,
+            border: Border.all(color: colors.border),
+          ),
+          child: Row(
+            children: [
+              // Avatar circle with initials
+              Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  _initials(member.name),
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: color,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${member.relationship} • $assignedCount assigned • $attentionCount need attention',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: StayOnTheme.textMain.withValues(alpha: 0.62),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          member.name,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: colors.text,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        _InviteStatusBadge(status: member.inviteStatus, colors: colors),
+                      ],
                     ),
-                  ),
+                    if (member.email != null && member.email!.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        member.email!,
+                        style: TextStyle(fontSize: 12, color: colors.textMuted),
+                      ),
+                    ],
+                    const SizedBox(height: 4),
+                    Text(
+                      '$assignedCount assigned · $attentionCount need attention',
+                      style: TextStyle(fontSize: 12, color: colors.textMuted),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                icon: Icon(Icons.more_horiz_rounded, color: colors.textMuted),
+                onSelected: (value) {
+                  if (value == 'edit') onEdit();
+                  if (value == 'delete') onDelete();
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'edit', child: Text('Edit')),
+                  PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               ),
-            ),
-            PopupMenuButton<String>(
-              icon: const Icon(Icons.more_horiz_rounded),
-              onSelected: (value) {
-                if (value == 'edit') {
-                  onEdit();
-                } else if (value == 'delete') {
-                  onDelete();
-                }
-              },
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'edit', child: Text('Edit')),
-                PopupMenuItem(value: 'delete', child: Text('Delete')),
-              ],
-            ),
-          ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(' ');
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    return name.isNotEmpty ? name[0].toUpperCase() : '?';
+  }
+}
+
+class _InviteStatusBadge extends StatelessWidget {
+  const _InviteStatusBadge({required this.status, required this.colors});
+
+  final String status;
+  final AppColorSet colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bg;
+    final Color fg;
+    final String label;
+
+    switch (status) {
+      case 'pending':
+        bg = colors.warn.withValues(alpha: 0.18);
+        fg = colors.warn;
+        label = 'Pending invite';
+        break;
+      case 'expired':
+        bg = colors.textMuted.withValues(alpha: 0.15);
+        fg = colors.textMuted;
+        label = 'Invite expired';
+        break;
+      default:
+        bg = colors.primary.withValues(alpha: 0.15);
+        fg = colors.primary;
+        label = 'Active';
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: AppRadius.pillBorder,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: fg),
+      ),
+    );
+  }
+}
+
+// ── Invite Sheet ───────────────────────────────────────────────────────────────
+
+class _InviteSheet extends StatefulWidget {
+  const _InviteSheet();
+
+  @override
+  State<_InviteSheet> createState() => _InviteSheetState();
+}
+
+class _InviteSheetState extends State<_InviteSheet> {
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  bool _isValidEmail(String email) {
+    return RegExp(r'^[^@]+@[^@]+\.[^@]+$').hasMatch(email.trim());
+  }
+
+  void _invite() {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a name.')),
+      );
+      return;
+    }
+    if (email.isNotEmpty && !_isValidEmail(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a valid email address.')),
+      );
+      return;
+    }
+
+    final now = DateTime.now();
+    final member = FamilyMember(
+      id: now.microsecondsSinceEpoch.toString(),
+      name: name,
+      role: 'viewer',
+      avatarColor: '#6DBF7B',
+      colorHex: '#6DBF7B',
+      createdAt: now,
+      email: email.isEmpty ? null : email,
+      inviteStatus: email.isNotEmpty ? 'pending' : 'active',
+    );
+    Navigator.of(context).pop(member);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.appColors;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Handle
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: colors.border,
+                    borderRadius: AppRadius.pillBorder,
+                  ),
+                ),
+              ),
+              Text(
+                'Invite Family Member',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'They\'ll need a StayOn account to accept the invite.',
+                style: TextStyle(fontSize: 13, color: colors.textMuted),
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(
+                  labelText: 'Name',
+                  hintText: 'e.g. Meera',
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: const InputDecoration(
+                  labelText: 'Email (optional)',
+                  hintText: 'meera@example.com',
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _invite,
+                child: const Text('Send Invite'),
+              ),
+              const SizedBox(height: 10),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Cancel'),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _FamilyMemberSheet extends StatefulWidget {
-  const _FamilyMemberSheet({this.member});
+// ── Edit Sheet ─────────────────────────────────────────────────────────────────
 
-  final FamilyMember? member;
+class _EditSheet extends StatefulWidget {
+  const _EditSheet({required this.member});
+  final FamilyMember member;
 
   @override
-  State<_FamilyMemberSheet> createState() => _FamilyMemberSheetState();
+  State<_EditSheet> createState() => _EditSheetState();
 }
 
-class _FamilyMemberSheetState extends State<_FamilyMemberSheet> {
+class _EditSheetState extends State<_EditSheet> {
   final _nameController = TextEditingController();
-  String _relationship = 'Me';
-  String _avatarEmoji = '🙂';
   String _colorHex = '#6DBF7B';
 
   @override
   void initState() {
     super.initState();
-    final member = widget.member;
-    if (member != null) {
-      _nameController.text = member.name;
-      _relationship = _relationships.contains(member.relationship)
-          ? member.relationship
-          : 'Other';
-      _avatarEmoji = member.avatarEmoji;
-      _colorHex = member.colorHex;
-    }
+    _nameController.text = widget.member.name;
+    _colorHex = widget.member.colorHex;
   }
 
   @override
@@ -346,94 +607,67 @@ class _FamilyMemberSheetState extends State<_FamilyMemberSheet> {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a family member name.')),
+        const SnackBar(content: Text('Please enter a name.')),
       );
       return;
     }
-
-    final now = DateTime.now();
     Navigator.of(context).pop(
-      FamilyMember(
-        id: widget.member?.id ?? now.microsecondsSinceEpoch.toString(),
+      widget.member.copyWith(
         name: name,
-        relationship: _relationship,
-        avatarEmoji: _avatarEmoji,
         colorHex: _colorHex,
-        createdAt: widget.member?.createdAt ?? now,
-        updatedAt: now,
+        avatarColor: _colorHex,
+        updatedAt: DateTime.now(),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.appColors;
     return Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-        decoration: const BoxDecoration(
-          color: StayOnTheme.backgroundLight,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 18),
+                  decoration: BoxDecoration(
+                    color: colors.border,
+                    borderRadius: AppRadius.pillBorder,
+                  ),
+                ),
+              ),
               Text(
-                widget.member == null
-                    ? 'Add Family Member'
-                    : 'Edit Family Member',
+                'Edit Member',
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
               TextField(
                 controller: _nameController,
+                textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(labelText: 'Name'),
               ),
-              const SizedBox(height: 14),
-              DropdownButtonFormField<String>(
-                initialValue: _relationship,
-                decoration: const InputDecoration(labelText: 'Relationship'),
-                items: _relationships
-                    .map(
-                      (relationship) => DropdownMenuItem(
-                        value: relationship,
-                        child: Text(relationship),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) {
-                  if (value == null) {
-                    return;
-                  }
-                  setState(() {
-                    _relationship = value;
-                  });
-                },
+              const SizedBox(height: 16),
+              Text(
+                'Color',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textMuted,
+                ),
               ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _avatarOptions.map((emoji) {
-                  return ChoiceChip(
-                    label: Text(emoji),
-                    selected: emoji == _avatarEmoji,
-                    selectedColor: StayOnTheme.primaryGreen.withValues(
-                      alpha: 0.2,
-                    ),
-                    onSelected: (_) {
-                      setState(() {
-                        _avatarEmoji = emoji;
-                      });
-                    },
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 10),
               Wrap(
                 spacing: 10,
                 children: _colorOptions.map((hex) {
@@ -441,11 +675,7 @@ class _FamilyMemberSheetState extends State<_FamilyMemberSheet> {
                   final selected = hex == _colorHex;
                   return InkWell(
                     borderRadius: BorderRadius.circular(999),
-                    onTap: () {
-                      setState(() {
-                        _colorHex = hex;
-                      });
-                    },
+                    onTap: () => setState(() => _colorHex = hex),
                     child: Container(
                       width: 36,
                       height: 36,
@@ -453,17 +683,15 @@ class _FamilyMemberSheetState extends State<_FamilyMemberSheet> {
                         color: color,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: selected
-                              ? StayOnTheme.textMain
-                              : Colors.transparent,
-                          width: 2,
+                          color: selected ? colors.text : Colors.transparent,
+                          width: 2.5,
                         ),
                       ),
                     ),
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               ElevatedButton(onPressed: _save, child: const Text('Save')),
             ],
           ),
@@ -473,24 +701,13 @@ class _FamilyMemberSheetState extends State<_FamilyMemberSheet> {
   }
 }
 
+// ── Helpers ────────────────────────────────────────────────────────────────────
+
 Color _colorFromHex(String hex) {
   final normalized = hex.replaceAll('#', '');
   final parsed = int.tryParse('FF$normalized', radix: 16);
   return Color(parsed ?? 0xFF6DBF7B);
 }
-
-const _relationships = [
-  'Me',
-  'Parent',
-  'Child',
-  'Spouse',
-  'Sibling',
-  'Grandparent',
-  'Roommate',
-  'Other',
-];
-
-const _avatarOptions = ['🙂', '👩', '👨', '🧒', '👵', '👴', '🐶', '🏠'];
 
 const _colorOptions = [
   '#6DBF7B',

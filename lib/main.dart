@@ -6,6 +6,7 @@ import 'db/app_database.dart';
 import 'screens/home_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'services/notification_service.dart';
+import 'services/plan_service.dart';
 import 'services/seed_data_service.dart';
 import 'services/shared_preferences_migration_service.dart';
 import 'services/theme_service.dart';
@@ -22,6 +23,7 @@ Future<void> main() async {
 Future<void> _initializeAppFoundation() async {
   await NotificationService.initialize();
   await ThemeService.instance.loadSaved();
+  await PlanService.instance.loadSaved();
   if (kIsWeb) return;
   try {
     await AppDatabase.instance.initialize();
